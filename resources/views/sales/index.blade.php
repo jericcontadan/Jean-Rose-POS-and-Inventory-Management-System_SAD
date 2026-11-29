@@ -1,7 +1,9 @@
 {{--
     Sales Records (screen 7), OWNER only. Mockup: docs/design/07-sales-records-void.png (left part).
-    Top: title with the date in words, date picker, Export, End-of-day summary; then 5 summary cards for the whole day
-    (each compared with the day before), then search and filters (receipt no., status, discount, cashier) for the table.
+    Top: title with the period in words, Download PDF, End-of-day summary (only for one day); then the period buttons
+    (Today, Yesterday, This week, This month, Custom range); then 5 summary cards for the whole period (each compared with
+    the previous period, coloured by meaning, App\Support\Comparison); then search and filters for the table.
+    A period longer than one day: the sales are grouped under a heading per day with that day's paid count and subtotal.
     No sale matches: an empty state instead of the table. Below 600px each sale is a card (see jeanrose.css).
     Table: one row per sale: Receipt No | Time | Cashier | Qty sold | Discount | Total | Status | Actions (20 sales per page).
     Tapping the arrow or anywhere on a sale row opens its items (Product, Qty, Price, Discount, Amount, Status) in a panel under it.
@@ -12,7 +14,7 @@
     Void one item: each SOLD item of a PAID sale has a "Void item" button (?void_item=<sale_item id>) that opens the
     void item card; it posts to sales.items.void and SaleService::voidItem() does the work.
     A sale with voided items shows "1 item voided" and its original total struck through; the panel ends with Original / Refunded / Final.
-    Export to Excel downloads this day's Sales report (ExportController).
+    Download PDF downloads the Sales Records PDF of this period with these filters (ReportController).
     All data comes from SalesRecordController / SaleService; this view only shows it.
 --}}
 @extends('layouts.app')
@@ -33,77 +35,60 @@
         $what.($row->voidedBy ? ' by '.$row->voidedBy->username : '').($row->voided_at ? ' at '.$row->voided_at->format('h:i A') : ''),
         $row->void_reason,
     ])->filter()->implode(' · ');
-    // Card comparison with the day before: ['▲ 12% vs yesterday', 'is-up'] (green), ▼ = down (red),
-    // '—' when yesterday had nothing to compare with (no division by zero).
-    $change = function ($now, $before) {
-        $now = (float) $now;
-        $before = (float) $before;
-        if ($before == 0) {
-            return ['— vs yesterday', 'is-none'];
-        }
-        $pct = (int) round(($now - $before) / $before * 100);
-
-        return match (true) {
-            $pct > 0 => ['▲ '.$pct.'% vs yesterday', 'is-up'],
-            $pct < 0 => ['▼ '.abs($pct).'% vs yesterday', 'is-down'],
-            default => ['0% vs yesterday', 'is-none'],
-        };
-    };
+    // The 5 cards. The last value says which way is GOOD for the comparison colour (App\Support\Comparison):
+    // up = more is good (green when up), down = less is good (green when down), neutral = always grey.
     $cards = [
-        ['Total sales', 'summaryTotal', $peso($summary['total_sales']), 'Paid sales only', 'total_sales'],
-        ['Paid transactions', 'summaryPaid', $summary['paid_count'], 'Receipts paid', 'paid_count'],
-        ['Cancelled', 'summaryCancelled', $summary['cancelled_count'], 'Whole sales voided', 'cancelled_count'],
-        ['Discounts given', 'summaryDiscount', $peso($summary['total_discount']), 'Senior/PWD + near-expiry', 'total_discount'],
-        ['Refunded', 'summaryRefunded', $peso($summary['refunded']), 'Voided items', 'refunded'],
+        ['Total sales', 'summaryTotal', $peso($summary['total_sales']), 'Paid sales only', 'total_sales', 'up'],
+        ['Paid transactions', 'summaryPaid', $summary['paid_count'], 'Receipts paid', 'paid_count', 'up'],
+        ['Cancelled', 'summaryCancelled', $summary['cancelled_count'], 'Whole sales voided', 'cancelled_count', 'down'],
+        ['Discounts given', 'summaryDiscount', $peso($summary['total_discount']), 'Senior/PWD + near-expiry', 'total_discount', 'neutral'],
+        ['Refunded', 'summaryRefunded', $peso($summary['refunded']), 'Voided items', 'refunded', 'down'],
     ];
+    $oneDay = $period->isSingleDay();
 @endphp
 
 @section('content')
     <div class="jr-sales">
-        {{-- Title with the day in words; date picker and page buttons on the right --}}
+        {{-- Title with the period in words; page buttons on the right --}}
         <div class="jr-sales-head">
             <div>
                 <h1 class="jr-page-title">Sales Records</h1>
-                <div class="jr-sales-day" id="salesDay">{{ $date->format('l, F j, Y') }}</div>
+                <div class="jr-sales-day" id="salesDay">{{ $period->label() }}</div>
             </div>
 
             <div class="jr-sales-head-actions">
-                {{-- Changing the date reloads the page for that day (script below). "Show" works without JavaScript. --}}
-                <form method="GET" action="{{ route('sales.index') }}" class="jr-sales-date-form" id="salesDateForm">
-                    <div class="jr-sales-date-field">
-                        <label for="salesDate" class="jr-sales-date-label">Date</label>
-                        <input id="salesDate" name="date" type="date" required
-                               class="form-control jr-sales-date @error('date') is-invalid @enderror"
-                               value="{{ $date->format('Y-m-d') }}">
-                    </div>
-                    <button type="submit" class="btn btn-outline-primary btn-pill">Show</button>
-                </form>
-
-                {{-- The Sales report of the day shown (From = To = this date). Owner only, also checked on the server. --}}
+                {{-- The Sales Records PDF of this period WITH these filters. Owner only, also checked on the server. --}}
                 @can('owner')
-                    <a href="{{ route('exports.download', ['report' => 'sales', 'from' => $date->format('Y-m-d'), 'to' => $date->format('Y-m-d')]) }}"
-                       class="btn btn-outline-primary btn-pill">Export to Excel</a>
+                    <a href="{{ route('reports.download', ['report' => 'sales'] + $baseQuery) }}"
+                       class="btn btn-outline-primary btn-pill" id="salesPdf">Download PDF</a>
                 @endcan
 
-                {{-- Opens the "Close Sales" box: the day's totals to read out when closing the shop (nothing is saved). --}}
-                <button type="button" class="btn btn-outline-primary btn-pill" data-bs-toggle="modal" data-bs-target="#closeSalesModal">End-of-day summary</button>
+                {{-- Opens the "Close Sales" box: the day's totals to read out when closing the shop (nothing is saved).
+                     Only for ONE day: a week or a month is not "end of day". --}}
+                @if ($oneDay)
+                    <button type="button" class="btn btn-outline-primary btn-pill" data-bs-toggle="modal" data-bs-target="#closeSalesModal">End-of-day summary</button>
+                @endif
             </div>
         </div>
 
-        @error('date')
-            <div class="alert alert-danger mb-0" role="alert">{{ $message }}</div>
-        @enderror
+        {{-- Today / Yesterday / This week / This month / Custom range (they keep the filters) --}}
+        @include('partials.period-picker', ['route' => 'sales.index', 'keep' => $filters])
 
-        {{-- Export to Excel refused (for example a date in the future): the message comes back in the "export" bag. --}}
-        @if ($errors->getBag('export')->any())
-            <div class="alert alert-danger mb-0" role="alert">{{ $errors->getBag('export')->first() }}</div>
+        @if ($errors->hasAny(['period', 'from', 'to', 'date']))
+            <div class="alert alert-danger mb-0" role="alert">{{ $errors->first() }}</div>
         @endif
 
-        {{-- Summary of the WHOLE day (not only this page). Money counts PAID sales only. --}}
-        <section class="jr-sales-cards" aria-label="Daily summary">
-            @foreach ($cards as [$label, $id, $value, $note, $key])
+        {{-- Download PDF refused (for example a date in the future): the message comes back in the "pdf" bag. --}}
+        @if ($errors->getBag('pdf')->any())
+            <div class="alert alert-danger mb-0" role="alert">{{ $errors->getBag('pdf')->first() }}</div>
+        @endif
+
+        {{-- Summary of the WHOLE period (not only this page). Money counts PAID sales only. --}}
+        <section class="jr-sales-cards" aria-label="Period summary">
+            @foreach ($cards as [$label, $id, $value, $note, $key, $goodWhen])
                 @php
-                    [$changeText, $changeClass] = $change($summary[$key], $previous[$key]);
+                    // "vs yesterday" for Today, "vs day before" for a past day, "vs previous period" for longer periods
+                    [$changeText, $changeClass] = \App\Support\Comparison::make($summary[$key], $previous[$key], $goodWhen, $period->versusText());
                 @endphp
                 <div class="jr-dash-card">
                     <span class="jr-dash-label">{{ $label }}</span>
@@ -114,9 +99,11 @@
             @endforeach
         </section>
 
-        {{-- Search and filters (GET form: nothing is saved). They keep the date; the page links keep them. --}}
+        {{-- Search and filters (GET form: nothing is saved). They keep the period; the page links keep them. --}}
         <form method="GET" action="{{ route('sales.index') }}" class="jr-sales-filters" id="salesFilters" role="search">
-            <input type="hidden" name="date" value="{{ $date->format('Y-m-d') }}">
+            @foreach ($period->query() as $name => $value)
+                <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+            @endforeach
             <div class="jr-sales-filter jr-sales-filter-q">
                 <label for="filterQ" class="jr-sales-date-label">Receipt no.</label>
                 <input id="filterQ" name="q" type="search" class="form-control" maxlength="20" autocomplete="off"
@@ -150,7 +137,7 @@
             <div class="jr-sales-filter-buttons">
                 <button type="submit" class="btn btn-primary btn-pill">Search</button>
                 @if ($filters)
-                    <a href="{{ route('sales.index', ['date' => $date->format('Y-m-d')]) }}" class="btn btn-outline-primary btn-pill">Clear</a>
+                    <a href="{{ route('sales.index', $period->query()) }}" class="btn btn-outline-primary btn-pill">Clear</a>
                 @endif
             </div>
         </form>
@@ -166,12 +153,12 @@
             <div class="jr-sales-empty" role="status">
                 <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><path d="M9 7h6M9 11h6M9 15h4"></path></svg>
-                <strong>No sales for this day</strong>
+                <strong>No sales for this period</strong>
                 @if ($filters)
-                    <span>No sale on {{ $date->format('m/d/Y') }} matches these filters.</span>
-                    <a href="{{ route('sales.index', ['date' => $date->format('Y-m-d')]) }}" class="btn btn-outline-primary btn-pill">Clear filters</a>
+                    <span>No sale in this period matches these filters.</span>
+                    <a href="{{ route('sales.index', $period->query()) }}" class="btn btn-outline-primary btn-pill">Clear filters</a>
                 @else
-                    <span>Nothing was sold on {{ $date->format('m/d/Y') }}. Pick another date above.</span>
+                    <span>Nothing was sold in this period. Pick another period above.</span>
                 @endif
             </div>
         @else
@@ -200,7 +187,29 @@
                     </tr>
                 </thead>
 
+                @php
+                    $lastDay = null; // the day of the previous sale (a new day gets a date heading)
+                @endphp
                 @foreach ($sales as $sale)
+                    @php
+                        $saleDay = $sale->sale_datetime->format('Y-m-d');
+                    @endphp
+                    @if (! $oneDay && $saleDay !== $lastDay)
+                        {{-- Date heading: the first sale of each day (again at the top of the next page if the day goes on).
+                             The subtotal is the WHOLE day with these filters, PAID sales only (SaleService::daySubtotals). --}}
+                        @php
+                            $lastDay = $saleDay;
+                            $daySub = $daySubtotals[$saleDay] ?? ['paid_count' => 0, 'total' => 0];
+                        @endphp
+                        <tbody class="jr-sales-dayhead">
+                            <tr>
+                                <th colspan="8" scope="rowgroup">
+                                    <span class="jr-sales-dayhead-date">{{ $sale->sale_datetime->format('l, F j, Y') }}</span>
+                                    <span class="jr-sales-dayhead-sub">{{ $daySub['paid_count'] }} paid · {{ $peso($daySub['total']) }}</span>
+                                </th>
+                            </tr>
+                        </tbody>
+                    @endif
                     @php
                         $voided = $sale->sale_status === 'CANCELLED';
                         $open = $openSaleId === $sale->sale_id;
@@ -381,7 +390,7 @@
         </div>
         @endif
 
-        {{-- Page links only appear when the day has more than 20 sales --}}
+        {{-- Page links only appear when the period has more than 20 sales (they keep the period and filters) --}}
         @if ($sales->hasPages())
             <div class="jr-sales-pages">{{ $sales->links() }}</div>
         @endif
@@ -390,7 +399,8 @@
 
         @if ($voidSale)
             {{-- Void card (mockup right part). This card is the "confirm before void" step. --}}
-            <form method="POST" action="{{ route('sales.void', $voidSale) }}" class="card jr-void-card" id="voidForm">
+            {{-- The URL carries the period and filters, so after the void the owner comes back to the same list. --}}
+            <form method="POST" action="{{ route('sales.void', ['sale' => $voidSale] + $baseQuery) }}" class="card jr-void-card" id="voidForm">
                 @csrf
                 <h2 class="jr-void-title">Void sale {{ $voidSale->receiptNumber() }}</h2>
 
@@ -427,7 +437,7 @@
 
         @if ($voidItem)
             {{-- Void item card: same look as the void card, for ONE line of the sale. --}}
-            <form method="POST" action="{{ route('sales.items.void', $voidItem) }}" class="card jr-void-card" id="voidItemForm">
+            <form method="POST" action="{{ route('sales.items.void', ['item' => $voidItem] + $baseQuery) }}" class="card jr-void-card" id="voidItemForm">
                 @csrf
                 <h2 class="jr-void-title">Void item from {{ $voidItem->sale->receiptNumber() }}</h2>
 
@@ -464,12 +474,13 @@
         </div>{{-- /.jr-sales-layout --}}
     </div>
 
-    {{-- Close Sales: shows the day's summary only. Nothing is saved (the schema has no Close Sales table). --}}
+    {{-- Close Sales: shows the day's summary only (one day only). Nothing is saved (the schema has no Close Sales table). --}}
+    @if ($oneDay)
     <div class="modal fade" id="closeSalesModal" tabindex="-1" aria-labelledby="closeSalesTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered jr-pay-dialog">
             <div class="modal-content jr-modal jr-pay-card">
                 <h2 class="jr-pay-title" id="closeSalesTitle">Close Sales</h2>
-                <p class="jr-sales-close-date mb-0">{{ $date->format('m/d/Y') }}</p>
+                <p class="jr-sales-close-date mb-0">{{ $period->from->format('m/d/Y') }}</p>
 
                 <dl class="jr-sales-close-list mb-0">
                     <div><dt>Paid transactions</dt><dd>{{ $summary['paid_count'] }}</dd></div>
@@ -487,19 +498,12 @@
             </div>
         </div>
     </div>
+    @endif
 @endsection
 
 @push('scripts')
 <script>
-    // Picking a date shows that day right away (the GET form is sent; nothing is saved).
     (function () {
-        const input = document.getElementById('salesDate');
-        input.addEventListener('change', function () {
-            if (input.value) {
-                document.getElementById('salesDateForm').submit();
-            }
-        });
-
         // Changing a filter list shows the result right away (the Search button does the same without JavaScript).
         document.querySelectorAll('#salesFilters select').forEach(function (select) {
             select.addEventListener('change', function () { document.getElementById('salesFilters').submit(); });

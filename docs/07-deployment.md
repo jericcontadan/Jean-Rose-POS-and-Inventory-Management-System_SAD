@@ -14,8 +14,10 @@ HTTPS with Let's Encrypt, Brevo Transactional Email API for email (Gmail SMTP as
 - [ ] `sudo apt install nginx git unzip certbot python3-certbot-nginx`
 - [ ] `sudo apt install php8.3-fpm php8.3-cli php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd`
 - [ ] Composer 2 installed.
-- [ ] `php -m` lists: **gd, zip, mbstring, xml, curl, pdo_mysql, fileinfo** (fileinfo is built into php8.3-common).
-      gd, zip and xml are needed by the Excel export; fileinfo checks uploaded product images.
+- [ ] `php -m` lists: **dom, mbstring, gd, curl, pdo_mysql, fileinfo** (dom comes with php8.3-xml; fileinfo is built into php8.3-common).
+      PDF reports (dompdf) need **dom** and **mbstring**; **gd** is recommended (images) and zlib (built in) makes smaller files.
+      fileinfo checks uploaded product images. zip is no longer needed by the app (Excel was removed); keep it for Composer.
+- [ ] `storage/fonts` is writable by the web server (dompdf keeps its font cache there): it is inside `storage/`, which is already writable.
 - [ ] PHP upload limits, so a 2 MB product image fits: in `/etc/php/8.3/fpm/php.ini` set `upload_max_filesize = 4M`, `post_max_size = 8M`,
       then `sudo systemctl reload php8.3-fpm`.
 
@@ -169,7 +171,7 @@ A rollback changes code only. It does not change the database.
 - [ ] Pay Now works and the receipt prints on the shop's tablet. Void works.
 - [ ] The reset password email arrives and its link opens the **real domain** (`APP_URL`).
 - [ ] An uploaded product image shows on the POS screen (storage:link and permissions are OK).
-- [ ] Excel export downloads. Port 3306 is not reachable from outside. The site comes back after a server reboot.
+- [ ] A PDF report downloads from `/reports` and shows ₱ and "Page 1 of 1". Port 3306 is not reachable from outside. The site comes back after a server reboot.
 
 ## Handover package
 User manual (owner and cashier), admin sheet (server, domain, backup restore, who to call), repository access or transfer,

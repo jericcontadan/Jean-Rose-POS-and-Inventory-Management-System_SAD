@@ -39,7 +39,9 @@ These test accounts are for grading. The system uses sample data, and these pass
 
 **Reports and Records**
 - Sales records with details per sale
-- Excel export of records
+- PDF reports (owner only, cannot be edited): Sales Records, Sales Summary, Inventory list, Audit log,
+  Senior/PWD Discount Report, Void Report
+- Periods: Today, Yesterday, This week, This month, Custom range, with "vs yesterday" / "vs day before" / "vs previous period" on Sales Records (up to the same time of day when the period includes today)
 - Audit log of logins, sales, voids, inventory updates, exports, and password resets
 
 **Email**
@@ -57,7 +59,7 @@ These test accounts are for grading. The system uses sample data, and these pass
 | Backend | Laravel 13 (PHP 8.3) |
 | Frontend | Blade templates + Bootstrap 5 |
 | Database | MySQL 8 (12 tables) |
-| Excel | Laravel Excel |
+| PDF reports | barryvdh/laravel-dompdf (DejaVu Sans font for the ₱ sign) |
 | Email | Brevo email API, with Gmail SMTP as backup |
 | Hosting | Microsoft Azure virtual machine (Ubuntu 24.04, Nginx, HTTPS) |
 | CI/CD | GitHub Actions |

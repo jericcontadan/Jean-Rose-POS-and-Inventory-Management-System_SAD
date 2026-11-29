@@ -316,7 +316,8 @@ class VoidTest extends TestCase
                 'Cancel',
                 'Confirm void',
             ])
-            ->assertSee('action="'.route('sales.void', $sale).'"', false)
+            // The form URL keeps the period, so the owner comes back to the same list after the void.
+            ->assertSee('action="'.route('sales.void', ['sale' => $sale, 'date' => $sale->sale_datetime->format('Y-m-d')]).'"', false)
             ->assertSee('name="_token"', false)
             ->assertSee('jr-btn-void-on', false);
     }

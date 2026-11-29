@@ -61,14 +61,14 @@ app/
   Http/
     Controllers/    AuthController, PasswordResetController, PosController, PaymentController,
                     ReceiptController, AlertController, SalesRecordController, InventoryController,
-                    ProductController, ExportController, ImportController, AuditLogController, HealthController
+                    ProductController, ReportController, ImportController, AuditLogController, HealthController
     Middleware/     (use Gate 'owner' via can:owner; no custom RBAC)
-    Requests/       LoginRequest, PayRequest, VoidRequest, ProductRequest, StockRequest, PriceRequest, ImportRequest
+    Requests/       LoginRequest, PayRequest, VoidRequest, ProductRequest, StockRequest, PriceRequest, ImportRequest, ReportRequest
   Models/           UserAccount, Category, Supplier, Product, ProductBatch, Inventory, InventoryHistory, Sale, SaleItem, AuditLog,
                     AlertNotification
   Services/         SaleService, InventoryService, StockStatusService, BatchPickerService, AuditService, AlertService, BrevoMailService,
-                    (Sms - planned)
-  Exports/          SalesExport, InventoryExport, AuditLogExport
+                    ReportService (read-only data for the PDF reports), PdfService (dompdf: page numbers, print/copy only), (Sms - planned)
+  Support/          Period (Today/Yesterday/This week/This month/Custom, previous period), Comparison ("vs yesterday" / "vs day before" / "vs previous period" text and colour)
   Imports/          ProductsImport (planned)
   Mail/             DailyStockAlertMail, PasswordResetMail
   Console/Commands/ RefreshStockStatus, SendDailyAlertEmail
@@ -77,7 +77,7 @@ config/services.php brevo.key (BREVO_API_KEY from .env)
 routes/web.php      guest group, auth group, owner group (can:owner)
 routes/console.php  schedule: RefreshStockStatus 06:00, SendDailyAlertEmail 08:00 (Asia/Manila)
 resources/views/    layouts/app.blade.php (viewport, Bootstrap CDN, role-based menu), auth/, pos/, receipts/,
-                    sales/, inventory/, products/, alerts/, audit/, errors/403.blade.php, partials/
+                    sales/, inventory/, products/, alerts/, audit/, reports/ (page + pdf/ views), errors/403.blade.php, partials/
 tests/Feature/      LoginTest, RolesTest, PosTest, PayNowTest, VoidTest, StockStatusTest, InventoryTest, AuditLogTest
 scripts/deploy.sh   update script that runs on the server (called by GitHub Actions)
 .github/workflows/  tests.yml (every push and pull request), deploy.yml (after Tests passes on main)

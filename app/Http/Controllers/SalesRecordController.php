@@ -7,61 +7,67 @@ use App\Http\Requests\VoidRequest;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Services\SaleService;
+use App\Support\Period;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Throwable;
 
 // Sales Records (screen 7, FR-08), Void a Sale (screen 8, FR-08/FR-09) and Void one item. OWNER only (route group can:owner).
-// Thin controller: the void rules live in SaleService::void(). Excel export: ExportController (card on the Audit Log page).
+// Thin controller: the void rules live in SaleService::void(). Download PDF: ReportController (Sales Records PDF).
 class SalesRecordController extends Controller
 {
+    // The filter bar above the table (kept by the page links, the period buttons and Download PDF).
+    private const FILTERS = ['q', 'status', 'discount', 'cashier'];
+
     public function __construct(private SaleService $sales)
     {
     }
 
-    // GET /sales?date=2026-11-12&void=5 : the sales of that day grouped by receipt, plus the daily summary.
+    // GET /sales?period=week&void=5 : the sales of the period grouped by receipt (and by day), plus the summary cards.
+    // Period: ?period=today|yesterday|week|month or ?period=custom&from=&to= (the old ?date=2026-11-12 = one day).
     // With ?void=<sale id> the void card for that sale opens on the right (only for a PAID sale).
     public function index(Request $request): View
     {
-        $filters = $request->validate([
-            'date' => ['nullable', 'date_format:Y-m-d'],
+        $filters = $request->validate(Period::rules($request->all()) + [
             'void' => ['nullable', 'integer', 'min:1'],
             'void_item' => ['nullable', 'integer', 'min:1'], // opens the "void item" card for that sale_item
             'open' => ['nullable', 'integer', 'min:1'],      // shows the items of that sale already expanded
             // Filter bar above the table (all optional; empty = All)
             'q' => ['nullable', 'string', 'max:20'],                                   // receipt number
-            'status' => ['nullable', Rule::in(['PAID', 'CANCELLED', 'VOIDED_ITEMS'])],
-            'discount' => ['nullable', Rule::in(['SENIOR', 'PWD', 'NEAR_EXPIRY', 'NONE'])],
+            'status' => ['nullable', Rule::in(SaleService::STATUS_FILTERS)],
+            'discount' => ['nullable', Rule::in(SaleService::DISCOUNT_FILTERS)],
             'cashier' => ['nullable', 'integer', 'min:1'],
-        ]);
+        ], Period::messages());
 
-        // No date chosen: today in Asia/Manila (the app timezone in config/app.php).
-        $date = isset($filters['date'])
-            ? Carbon::createFromFormat('Y-m-d', $filters['date'])->startOfDay()
-            : Carbon::today();
+        // No period chosen: today in Asia/Manila (the app timezone in config/app.php).
+        $period = Period::fromInput($filters);
+        $previous = $period->previous();
 
         $voidSale = $this->sales->saleToVoid(isset($filters['void']) ? (int) $filters['void'] : null);
         $voidItem = $voidSale ? null : $this->sales->itemToVoid(isset($filters['void_item']) ? (int) $filters['void_item'] : null);
 
-        // The filters in use (empty ones left out). Page links and the Void links keep them.
+        // The filters in use (empty ones left out). Page links, the Void links and Download PDF keep them.
         $active = array_filter(
-            array_intersect_key($filters, array_flip(['q', 'status', 'discount', 'cashier'])),
+            array_intersect_key($filters, array_flip(self::FILTERS)),
             fn ($value) => $value !== null && $value !== '',
         );
 
         return view('sales.index', [
-            'date' => $date,
+            'period' => $period,
             'filters' => $active,
-            // date + filters: the query string the Void / Void item / Cancel links start from
-            'baseQuery' => ['date' => $date->format('Y-m-d')] + $active,
-            'cashiers' => $this->sales->cashiersForDate($date),
-            'sales' => $this->sales->salesForDate($date, $active),
-            // The cards show the WHOLE day (filters do not change them) and compare with the day before.
-            'summary' => $this->sales->dailySummary($date),
-            'previous' => $this->sales->dailySummary($date->copy()->subDay()),
+            // period + filters: the query string the Void / Void item / Cancel / Download PDF links start from
+            'baseQuery' => $period->query() + $active,
+            'cashiers' => $this->sales->cashiersForPeriod($period),
+            'sales' => $this->sales->salesForPeriod($period, $active),
+            // Date headings (only when the period is longer than one day): paid count and subtotal of each day.
+            'daySubtotals' => $period->isSingleDay() ? [] : $this->sales->daySubtotals($period, $active),
+            // The cards show the WHOLE period (filters do not change them) and compare with the previous period.
+            // A period that includes today is compared up to the same time of day (today until 12:58 PM vs yesterday until 12:58 PM).
+            'summary' => $this->sales->periodSummary($period),
+            'previous' => $this->sales->periodSummary($previous),
             'voidSale' => $voidSale,
             'voidItems' => $voidSale ? $this->sales->itemsSummary($voidSale) : null,
             'voidItem' => $voidItem,
@@ -73,8 +79,8 @@ class SalesRecordController extends Controller
     // POST /sales/{sale}/void : "Confirm void" in the void card. VoidRequest has already checked the reason.
     public function void(VoidRequest $request, Sale $sale): RedirectResponse
     {
-        // Go back to the day of that sale (without the void card).
-        $back = route('sales.index', ['date' => $sale->sale_datetime->format('Y-m-d')]);
+        // Go back to the period and filters the owner was looking at (without the void card).
+        $back = route('sales.index', $this->backQuery($request, $sale));
 
         try {
             $this->sales->void($request->user(), $sale, $request->validated('reason'));
@@ -92,9 +98,9 @@ class SalesRecordController extends Controller
     // POST /sales/items/{item}/void : "Confirm void item" in the void item card. VoidRequest has already checked the reason.
     public function voidItem(VoidRequest $request, SaleItem $item): RedirectResponse
     {
-        // Go back to the day of that sale with its items expanded (without the card).
+        // Go back to the period and filters the owner was looking at, with this sale's items expanded (without the card).
         $sale = $item->sale;
-        $back = route('sales.index', ['date' => $sale->sale_datetime->format('Y-m-d'), 'open' => $sale->sale_id]);
+        $back = route('sales.index', $this->backQuery($request, $sale) + ['open' => $sale->sale_id]);
 
         try {
             $sale = $this->sales->voidItem($request->user(), $item, $request->validated('reason'));
@@ -112,5 +118,21 @@ class SalesRecordController extends Controller
         }
 
         return redirect($back)->with('success', $message);
+    }
+
+    // The query string to go back to after a void: the period, filters and page that came in the form's URL
+    // (the void forms post to /sales/5/void?period=week&...). None there: the day of the sale.
+    private function backQuery(Request $request, Sale $sale): array
+    {
+        $kept = array_filter(
+            Arr::only($request->query(), ['period', 'from', 'to', 'date', 'page', ...self::FILTERS]),
+            fn ($value) => is_string($value) && $value !== '',
+        );
+
+        if (! array_intersect_key($kept, array_flip(['period', 'from', 'to', 'date']))) {
+            $kept = ['date' => $sale->sale_datetime->format('Y-m-d')] + $kept;
+        }
+
+        return $kept;
     }
 }

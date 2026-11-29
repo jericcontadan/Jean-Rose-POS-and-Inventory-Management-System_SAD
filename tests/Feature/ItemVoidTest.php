@@ -216,7 +216,8 @@ class ItemVoidTest extends TestCase
         $this->get(route('sales.index', ['date' => $date, 'void_item' => $item->sale_item_id]))
             ->assertOk()
             ->assertSeeInOrder(["Void item from {$sale->receiptNumber()}", 'SELECTED ITEM', 'Test Makeup x3', 'Amount ₱450.00', 'Confirm void item'])
-            ->assertSee('action="'.route('sales.items.void', $item).'"', false);
+            // The form URL keeps the period, so the owner comes back to the same list after the void.
+            ->assertSee('action="'.route('sales.items.void', ['item' => $item, 'date' => $date]).'"', false);
 
         $this->voidItem($item);
 

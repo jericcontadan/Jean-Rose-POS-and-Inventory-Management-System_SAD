@@ -28,6 +28,8 @@
     --jr-low-text: #6B2D00;
     --jr-ok-bg: #D3F3EF;
     --jr-ok-text: #0A5F63;
+    --jr-good: #1B7A3D;                  /* comparison moved the good way (green, 5.4:1 on white) */
+    --jr-neutral: #6E6368;               /* neutral comparison and "—" (grey, 5.8:1 on white) */
 
     --jr-font-body: 'Nunito', system-ui, sans-serif;
     --jr-font-head: 'Poppins', system-ui, sans-serif;
@@ -939,14 +941,11 @@ h1, h2, h3, h4, h5, h6, .btn {
 /* Title + date bar, then the summary cards, then the table: 24px between each block */
 .jr-sales { display: flex; flex-direction: column; gap: 24px; }
 
-/* Title (with the day in words) on the left; date, Export and End-of-day summary on the right */
+/* Title (with the period in words) on the left; Download PDF and End-of-day summary on the right */
 .jr-sales-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .jr-sales-day { margin-top: 4px; color: var(--jr-muted); font-weight: 600; }
 .jr-sales-head-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-.jr-sales-date-form { display: flex; align-items: flex-end; gap: 8px; margin: 0; }
-.jr-sales-date-field { display: flex; flex-direction: column; gap: 6px; }
 .jr-sales-date-label { font-size: 15px; font-weight: 700; }
-.jr-sales-head .jr-sales-date { width: 190px; background: var(--jr-panel); }
 
 /* Summary cards (the Dashboard card look), 5 in a row */
 .jr-sales-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
@@ -1102,11 +1101,26 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-sales-money-line { text-align: right; font-size: 14px; color: var(--jr-muted); padding: 2px 10px 0; }
 .jr-sales-money-line strong { color: var(--jr-text); }
 
-/* Card comparison with the day before: green up, red down, grey "—" when there is nothing to compare */
+/* Card comparison with the previous period, coloured by MEANING (App\Support\Comparison):
+   green = moved the good way, red = moved the bad way, grey = neutral number, 0% or "—" */
 .jr-sales-change { font-size: 13px; font-weight: 700; }
-.jr-sales-change.is-up   { color: var(--jr-ok-text); }
-.jr-sales-change.is-down { color: var(--jr-error); }
-.jr-sales-change.is-none { color: var(--jr-muted); }
+.jr-sales-change.is-good    { color: var(--jr-good); }
+.jr-sales-change.is-bad     { color: var(--jr-error); }
+.jr-sales-change.is-neutral { color: var(--jr-neutral); }
+
+/* Date heading (period longer than one day): the day in words on the left, its paid count and subtotal on the right */
+.jr-sales-table > .jr-sales-dayhead > tr > th {
+    padding: 10px 14px;
+    background: var(--jr-bg);
+    border-top: 2px solid var(--jr-border);
+    border-bottom: 2px solid var(--jr-border);
+    color: var(--jr-text-strong);
+    font-family: var(--jr-font-head);
+    font-weight: 700;
+}
+.jr-sales-table > .jr-sales-dayhead:first-of-type > tr > th { border-top: 0; }
+.jr-sales-dayhead-date { font-size: 16px; }
+.jr-sales-dayhead-sub { float: right; font-size: 15px; color: var(--jr-text); }
 
 /* Search and filters above the table */
 .jr-sales-filters {
@@ -1151,6 +1165,13 @@ h1, h2, h3, h4, h5, h6, .btn {
     .jr-sales-table > tbody,
     .jr-sales-table > tbody > tr,
     .jr-sales-table > tbody > tr > td { display: block; width: 100%; }
+
+    /* Date heading: a plain line above that day's cards */
+    .jr-sales-table > .jr-sales-dayhead > tr > th {
+        display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px;
+        padding: 6px 4px; margin-top: 4px; background: transparent; border: 0;
+    }
+    .jr-sales-dayhead-sub { float: none; }
 
     /* One card per sale */
     .jr-sales-table > .jr-sales-group {
@@ -1304,11 +1325,11 @@ h1, h2, h3, h4, h5, h6, .btn {
 /* ---------- 11. Audit Log (mockup: docs/design/09-audit-log-export.png) ---------- */
 .jr-audit { display: flex; flex-direction: column; gap: 20px; }
 
-/* Left part (filters + table) is wide; the Export card is 320-400px. They wrap under each other when there is no room. */
+/* Filters + table use the whole width (the Export card moved to the Reports page). */
 .jr-audit-layout { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .jr-audit-main { flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 
-/* Filter row: Date (From to To), User, Action, Apply, Export Excel; bottom-aligned like the mockup */
+/* Filter row: Date (From to To), User, Action, Apply, Download PDF; bottom-aligned like the mockup */
 .jr-audit-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; }
 .jr-audit-field { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .jr-audit-label { font-size: 15px; font-weight: 700; margin: 0; padding: 0; float: none; width: auto; }
@@ -1349,44 +1370,6 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-audit-pages .pagination { margin: 0; justify-content: flex-end; }
 .jr-audit-pages .page-link { min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
 .jr-audit-note { font-size: 14px; color: var(--jr-muted); }
-
-/* Export to Excel card (right): Inventory list, Sales Records or Audit log as .xlsx. */
-.jr-audit-export {
-    flex: 1 1 320px;
-    max-width: 400px;
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-.jr-audit-export-title { font-family: var(--jr-font-head); font-weight: 700; font-size: 22px; margin: 0; }
-.jr-audit-export-what { display: flex; flex-direction: column; gap: 8px; border: 0; margin: 0; padding: 0; }
-.jr-audit-export-what > legend { padding-bottom: 8px; }
-.jr-audit-option {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding: 0 14px;
-    border: 2px solid var(--jr-border);
-    border-radius: 14px;
-    font-weight: 700;
-}
-.jr-audit-option { cursor: pointer; }
-.jr-audit-option .form-check-input { width: 20px; height: 20px; margin: 0; }
-/* Our pink radio, not Bootstrap's built-in blue (Bootstrap's radio colour ignores --bs-primary). */
-.jr-audit-option .form-check-input:checked { background-color: var(--jr-primary); border-color: var(--jr-primary); }
-.jr-audit-option .form-check-input:focus { border-color: var(--jr-primary); box-shadow: 0 0 0 .25rem var(--jr-primary-soft); }
-/* The chosen option gets a pink border and fill. */
-.jr-audit-option:has(.form-check-input:checked) { border-color: var(--jr-primary); background: var(--jr-fill); }
-.jr-audit-export-dates { display: flex; gap: 12px; }
-.jr-audit-export-dates > .jr-audit-field { flex: 1 1 0; }
-.jr-audit-download { min-height: 56px; border-radius: 14px; font-size: 17px; }
-
-/* Below 992px the Export card takes the full width under the table */
-@media (max-width: 991.98px) {
-    .jr-audit-export { max-width: none; }
-}
 
 /* ---------- 12. Update stock / Update price (mockup: docs/design/06-stock-price-product-import.png) ---------- */
 /* Each card is its own page, centered. */
@@ -1598,3 +1581,67 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-dash-note { font-size: 15px; color: var(--jr-muted); }
 .jr-dash-table { min-width: 720px; }
 .jr-dash-table > tbody > tr:last-child > td { border-bottom: 0; }
+
+/* ---------- Period buttons (Sales Records and Reports) ---------- */
+/* Today / Yesterday / This week / This month / Custom range: pink pills, 44px high (touch), the chosen one filled. */
+.jr-period { display: flex; flex-direction: column; gap: 12px; }
+.jr-period-pills { display: flex; flex-wrap: wrap; gap: 10px; }
+.jr-period-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 18px;
+    background: var(--jr-panel);
+    border: 2px solid var(--jr-border);
+    border-radius: 22px;
+    color: var(--jr-text-strong);
+    font-family: var(--jr-font-head);
+    font-weight: 600;
+    font-size: 15px;
+    text-decoration: none;
+}
+.jr-period-pill:active,
+.jr-period-pill:focus-visible { border-color: var(--jr-primary); color: var(--jr-text-strong); }
+.jr-period-pill.active { background: var(--jr-primary); border-color: var(--jr-primary); color: var(--jr-primary-text); }
+/* Custom range: From and To dates with a Show button, in a white card */
+.jr-period-custom {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px;
+    margin: 0;
+    padding: 14px 16px;
+    background: var(--jr-panel);
+    border: 2px solid var(--jr-border);
+    border-radius: 20px;
+}
+.jr-period-field { display: flex; flex-direction: column; gap: 6px; }
+.jr-period-label { font-size: 15px; font-weight: 700; }
+.jr-period-field .form-control { width: 190px; }
+@media (max-width: 599.98px) {
+    .jr-period-field { flex: 1 1 140px; }
+    .jr-period-field .form-control { width: 100%; }
+}
+
+/* ---------- Reports page (not in the mockup: the Export card of mockup 09 grown to 6 PDF reports) ---------- */
+.jr-reports { display: flex; flex-direction: column; gap: 20px; }
+/* 3 cards in a row at 1024-1280px, 2 on a portrait tablet, 1 on a phone */
+.jr-report-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1023.98px) {
+    .jr-report-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 599.98px) {
+    .jr-report-cards { grid-template-columns: 1fr; }
+}
+.jr-report-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 20px;
+    background: var(--jr-panel);
+    border: 2px solid var(--jr-border);
+    border-radius: var(--jr-radius-card);
+    box-shadow: var(--jr-shadow);
+}
+.jr-report-title { font-family: var(--jr-font-head); font-weight: 700; font-size: 20px; color: var(--jr-text-strong); margin: 0; }
+.jr-report-text { margin: 0; flex-grow: 1; }
+.jr-report-period { margin: 0; font-size: 14px; font-weight: 700; color: var(--jr-muted); }
+.jr-report-download { align-self: flex-start; min-height: var(--jr-control-height); }

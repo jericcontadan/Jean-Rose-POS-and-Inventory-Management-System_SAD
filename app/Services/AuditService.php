@@ -62,10 +62,14 @@ class AuditService
             ->withQueryString(); // keep the filters on the page links
     }
 
-    // Excel export (Audit log report): every row in the date range, newest first, NOT paginated.
-    public function forExport(CarbonInterface $from, CarbonInterface $to): Collection
+    // Audit log PDF: every row in the date range, newest first, NOT paginated.
+    // $userId and $action are the Audit Log filters (null = all), so the PDF matches the screen.
+    public function forReport(CarbonInterface $from, CarbonInterface $to, ?int $userId = null, ?string $action = null): Collection
     {
-        return $this->baseQuery($from, $to)->get();
+        return $this->baseQuery($from, $to)
+            ->when($userId, fn ($query) => $query->where('user_id', $userId))
+            ->when($action, fn ($query) => $query->where('action_type', $action))
+            ->get();
     }
 
     // Rows from the start of $from to the end of $to with their user, newest first (shared by the screen and the export).

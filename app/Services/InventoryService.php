@@ -525,9 +525,9 @@ class InventoryService
 
     // ---------- Reading only ----------
 
-    // Excel export (Inventory report): every stock row with its batch, product and category,
+    // Inventory list PDF: every stock row with its batch, product and category,
     // sorted by product name, then the batch that expires first. Only SELECTs, never changes stock.
-    public function rowsForExport(): Collection
+    public function rowsForReport(): Collection
     {
         return Inventory::with('batch.product.category')
             ->join('product_batch', 'product_batch.batch_id', '=', 'inventory.batch_id')
