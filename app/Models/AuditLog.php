@@ -22,6 +22,14 @@ class AuditLog extends Model
         ];
     }
 
+    // Module shown on the Audit Log page and in the Audit Log PDF.
+    // A login or logout is about the account, not about sales, so it shows "Account".
+    // Display only: the stored value (module ENUM 'SALES' / 'INVENTORY') is never changed.
+    public function moduleLabel(): string
+    {
+        return in_array($this->action_type, ['LOGIN', 'LOGOUT'], true) ? 'Account' : (string) $this->module;
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(UserAccount::class, 'user_id', 'user_id');

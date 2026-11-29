@@ -20,7 +20,7 @@ the POS, cart and Pay Now routes return 403 for the owner (only the cashier sell
 | 8 | Void a Sale | POST `/sales/{id}/void` | Owner | sale, inventory, inventory_history, audit_log | FR-08, FR-09 | Extra |
 | 9 | Inventory | GET `/inventory` | Owner | product, product_batch, inventory, supplier | FR-06, FR-07 | Core |
 | 10 | Update Stock and Price | PUT `/inventory/{id}/stock`, PUT `/products/{id}/price` | Owner | inventory, inventory_history, product, audit_log | FR-06, FR-09 | Extra |
-| 11 | PDF Reports (and Excel import) | GET `/reports`, GET `/reports/{report}/pdf`, POST `/imports/products` (planned) | Owner | product, product_batch, inventory, sale, sale_item, audit_log | FR-06, FR-08 | Extra (reports), Planned (import) |
+| 11 | PDF Reports | GET `/reports`, GET `/reports/{report}/pdf` | Owner | product, product_batch, inventory, sale, sale_item, audit_log | FR-06, FR-08 | Extra |
 | 12 | Add or Edit Product | `/products/create`, `/products/{id}/edit` | Owner | product, product_batch, inventory, category, supplier | FR-06 | Extra |
 | 13 | Audit Log | GET `/audit-log` | Owner | audit_log | FR-09 | Core |
 | 15 | Dashboard | GET `/dashboard` | Owner | sale, sale_item, alert_notification | FR-08 | Extra |
@@ -46,8 +46,9 @@ DOWNLOAD PDF (current period and filters), CLOSE SALES (daily summary: transacti
 A period longer than one day groups the sales under a date heading with that day's paid count and subtotal.
 Filters, page links and void links keep the period.
 **Inventory (9):** search, table (product, price, stocks, supplier, one status, expiration date), buttons Update Stocks, Update Price,
-Delete Row (only if no history), Add Product, Import Excel (disabled, planned), Download PDF (Inventory list), Alerts button.
+Delete Row (only if no history), Add Product, Download PDF (Inventory list), Alerts button.
 **Audit Log (13):** read-only, newest first, filters (date, user, action), Download PDF (same dates and filters). Never allow edit or delete.
+Time is 12-hour with AM/PM (`11/29/2026 10:04 PM`). LOGIN / LOGOUT rows show "Account" in the Module column (display only; the page and the PDF).
 **PDF Reports (11):** owner only. Period buttons and six cards, each with Download PDF: Sales Records, Sales Summary,
 Senior/PWD Discount Report, Void Report, Inventory List (current stock, no period), Audit Log. Rules in `04-business-rules.md`.
 **Add or Edit Product (12):** product number (unique), name, category, supplier, cost price, unit price (> 0), image upload (store in

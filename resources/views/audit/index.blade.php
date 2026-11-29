@@ -106,10 +106,12 @@
                         <tbody>
                             @forelse ($rows as $row)
                                 <tr>
-                                    <td class="text-nowrap">{{ $row->created_at->format('m/d/Y H:i') }}</td>
+                                    {{-- 12-hour time with AM/PM, like Sales Records (11/29/2026 10:04 PM) --}}
+                                    <td class="text-nowrap">{{ $row->created_at->format('m/d/Y h:i A') }}</td>
                                     <td>{{ $row->user?->username ?? '-' }}</td>
                                     <td><span class="jr-audit-badge {{ $badgeClass[$row->action_type] ?? '' }}">{{ $row->action_type }}</span></td>
-                                    <td>{{ $row->module }}</td>
+                                    {{-- "Account" for LOGIN / LOGOUT rows; the stored module is not changed --}}
+                                    <td>{{ $row->moduleLabel() }}</td>
                                     {{-- "-" when there is no reference (for example LOGIN rows) --}}
                                     <td class="text-nowrap">{{ filled($row->transaction_reference) ? $row->transaction_reference : '-' }}</td>
                                     <td>{{ filled($row->details) ? $row->details : '-' }}</td>

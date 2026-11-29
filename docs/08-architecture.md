@@ -61,15 +61,14 @@ app/
   Http/
     Controllers/    AuthController, PasswordResetController, PosController, PaymentController,
                     ReceiptController, AlertController, SalesRecordController, InventoryController,
-                    ProductController, ReportController, ImportController, AuditLogController, HealthController
+                    ProductController, ReportController, AuditLogController, HealthController
     Middleware/     (use Gate 'owner' via can:owner; no custom RBAC)
-    Requests/       LoginRequest, PayRequest, VoidRequest, ProductRequest, StockRequest, PriceRequest, ImportRequest, ReportRequest
+    Requests/       LoginRequest, PayRequest, VoidRequest, ProductRequest, StockRequest, PriceRequest, ReportRequest
   Models/           UserAccount, Category, Supplier, Product, ProductBatch, Inventory, InventoryHistory, Sale, SaleItem, AuditLog,
                     AlertNotification
   Services/         SaleService, InventoryService, StockStatusService, BatchPickerService, AuditService, AlertService, BrevoMailService,
                     ReportService (read-only data for the PDF reports), PdfService (dompdf: page numbers, print/copy only), (Sms - planned)
   Support/          Period (Today/Yesterday/This week/This month/Custom, previous period), Comparison ("vs yesterday" / "vs day before" / "vs previous period" text and colour)
-  Imports/          ProductsImport (planned)
   Mail/             DailyStockAlertMail, PasswordResetMail
   Console/Commands/ RefreshStockStatus, SendDailyAlertEmail
 config/pos.php      near_expiry_days, near_expiry_discount_percent, mail_via (brevo|smtp) (from .env)

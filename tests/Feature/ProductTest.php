@@ -545,6 +545,29 @@ class ProductTest extends TestCase
 
     // ---------- the pages ----------
 
+    public function test_row_buttons_line_up_when_a_row_has_nothing_to_remove(): void
+    {
+        $serum = $this->makeProduct('Serum', 120, [[300, 10, 2]]);
+        $lotion = $this->makeProduct('Lotion', 90, [[300, 0, 2]]); // out of stock: no Remove stock
+
+        $response = $this->get(route('inventory.index'))->assertOk();
+
+        // Row with stock: Update stock, Remove stock, Update price.
+        $response->assertSeeInOrder([
+            route('inventory.stock.edit', $this->stockRow($serum)),
+            route('inventory.remove.edit', $this->stockRow($serum)),
+            route('products.price.edit', $serum),
+        ], false);
+
+        // Out-of-stock row: no Remove stock link, but an empty slot of the same size in its place.
+        $response->assertDontSee(route('inventory.remove.edit', $this->stockRow($lotion)), false)
+            ->assertSeeInOrder([
+                route('inventory.stock.edit', $this->stockRow($lotion)),
+                '<span class="btn btn-outline-primary jr-btn-row jr-btn-slot" aria-hidden="true">',
+                route('products.price.edit', $lotion),
+            ], false);
+    }
+
     public function test_inventory_links_and_product_pages_show(): void
     {
         $serum = $this->makeProduct('Serum', 120, [[300, 10, 2]]);
@@ -557,7 +580,7 @@ class ProductTest extends TestCase
             ->assertSee(route('inventory.destroy', $inventory), false)
             ->assertSee('data-confirm="Delete batch B0 of Serum? This cannot be undone."', false)
             ->assertDontSee('disabled>+ Add product', false)
-            ->assertSee('disabled>Import Excel</button>', false)
+            ->assertDontSee('Excel')   // the disabled Import Excel button was removed (reports are PDF)
             ->assertSee('href="'.e(route('reports.download', ['report' => 'inventory'])).'"', false) // Inventory list PDF
             ->assertSee('>Download PDF</a>', false);
 

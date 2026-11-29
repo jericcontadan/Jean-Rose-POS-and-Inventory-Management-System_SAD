@@ -11,7 +11,7 @@ Check in this order and use the first match:
 2. batch `expiry_date` is within NEAR_EXPIRY_DAYS from today (and not yet expired) -> NEAR EXPIRY
 3. `quantity_on_hand <= reorder_level` -> LOW STOCK
 4. otherwise -> OKAY
-Refresh `stock_status` after every sale, void, restock and import, and run a daily scheduled command at 06:00
+Refresh `stock_status` after every sale, void, restock and stock removal, and run a daily scheduled command at 06:00
 (`Asia/Manila`) because near-expiry changes with time. Expired batches (`expiry_date < today`) are not sold.
 
 ## Choosing the batch to sell (FEFO)
@@ -50,9 +50,11 @@ If one sale needs more than one batch, split it into several `sale_item` rows (o
   product also deletes the product. audit_log INVENTORY_UPDATE (module INVENTORY).
 
 ## Audit log
-Write a row for: login (LOGIN, SALES), pay (SALE, SALES), void (VOID, SALES), restock, price change, add/edit/delete product,
-Excel import (INVENTORY_UPDATE, INVENTORY), every PDF download (EXPORT, module INVENTORY for the Inventory list, SALES for the others;
+Write a row for: login (LOGIN, SALES), pay (SALE, SALES), void (VOID, SALES), restock, price change, add/edit/delete product
+(INVENTORY_UPDATE, INVENTORY), every PDF download (EXPORT, module INVENTORY for the Inventory list, SALES for the others;
 details like `Sales Summary PDF 2026-11-01 to 2026-11-29`, plus the filters in brackets). The audit log is read-only in the app.
+Shown (page and PDF): time as `m/d/Y h:i A` (12-hour with AM/PM); LOGIN / LOGOUT rows show "Account" as the module.
+This is display only: the stored module stays as written above.
 
 ## Login and security
 - `username` + password, only `is_active = 1`. Wrong login shows one generic message. Limit to 5 tries per minute.
@@ -120,11 +122,6 @@ details like `Sales Summary PDF 2026-11-01 to 2026-11-29`, plus the filters in b
   and `JeanRose_Inventory_<today>.pdf`. An empty report shows one row saying so, and totals of 0 / ₱0.00.
 - Layout: discounts are always negative amounts (-₱30.00; none = ₱0.00). Small tables are never split over two pages, a heading
   stays with its table, a TOTAL row (or a day's last sale) never starts a page alone. Inventory shows "AS OF <date time>" instead of "PERIOD".
-
-## Excel import (planned)
-- Import (planned): template columns `product_number, product_name, category_name, supplier_name, cost_price, unit_price,
-  batch_number, expiry_date, quantity, reorder_level`. Validate first, show rows with errors, save only valid rows in a transaction,
-  default `image_path = 'images/placeholder.png'`, write an audit_log row.
 
 ## Money and dates
 Money is DECIMAL with 2 decimals, shown with the peso sign. Timezone `Asia/Manila`. Date shown as `m/d/Y`.

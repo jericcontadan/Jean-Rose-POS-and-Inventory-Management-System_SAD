@@ -2,7 +2,7 @@
     Inventory (screen 9), OWNER only. Mockup: docs/design/05-inventory-owner.png.
     One table row per batch (stock and expiry are kept per batch). The status pill is inventory.stock_status as stored.
     Update stock and Update price (screen 10), + Add product, Edit and the trash (screen 12) work.
-    Download PDF downloads the Inventory list PDF (ReportController). Import is shown but disabled until its own build step.
+    Download PDF downloads the Inventory list PDF (ReportController).
     All data comes from InventoryController / InventoryService; this view only shows it.
 --}}
 @extends('layouts.app')
@@ -22,12 +22,11 @@
 
 @section('content')
     <div class="jr-inv">
-        {{-- Title and the page buttons (Import is built in a later step) --}}
+        {{-- Title and the page buttons --}}
         <div class="jr-inv-head">
             <h1 class="jr-page-title">Inventory</h1>
             <div class="jr-inv-head-actions">
                 <a href="{{ route('products.create') }}" class="btn btn-primary btn-pill">+ Add product</a>
-                <button type="button" class="btn btn-outline-primary btn-pill" disabled>Import Excel</button>
                 {{-- The Inventory list as a PDF (today's stock). Owner only, also checked on the server. --}}
                 @can('owner')
                     <a href="{{ route('reports.download', ['report' => 'inventory']) }}" class="btn btn-outline-primary btn-pill">Download PDF</a>
@@ -109,6 +108,10 @@
                                     @if ($row['quantity'] > 0)
                                         <a href="{{ route('inventory.remove.edit', $row['inventory_id']) }}"
                                            class="btn jr-btn-row {{ $row['status'] === 'EXPIRED' ? 'btn-primary' : 'btn-outline-primary' }}">Remove stock</a>
+                                    @else
+                                        {{-- Nothing to remove: an empty slot the size of Remove stock, so Update price,
+                                             Edit and the trash stay in the same place in every row. --}}
+                                        <span class="btn btn-outline-primary jr-btn-row jr-btn-slot" aria-hidden="true">Remove stock</span>
                                     @endif
                                     <a href="{{ route('products.price.edit', $row['product_id']) }}" class="btn btn-outline-primary jr-btn-row">Update price</a>
                                     <a href="{{ route('products.edit', $row['product_id']) }}" class="btn btn-outline-primary jr-btn-row">Edit</a>

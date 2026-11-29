@@ -37,7 +37,7 @@ Stock is tracked per BATCH. A product's stock is the sum of its batches' `invent
   product is renamed later. Fill them when the sale is saved.
 - No `is_active` on product: a product with sales or history cannot be deleted (FK restrict). Show a friendly message.
 - No Close Sales storage: "Close Sales" shows and exports a daily summary only; it does not lock data.
-- `audit_log.module` allows only 'SALES' or 'INVENTORY': use 'SALES' for LOGIN, SALE, VOID rows and 'INVENTORY' for inventory/price/import rows.
+- `audit_log.module` allows only 'SALES' or 'INVENTORY': use 'SALES' for LOGIN, SALE, VOID rows and 'INVENTORY' for inventory/price/product rows. (The Audit Log page and PDF show "Account" for LOGIN rows; display only.)
   EXPORT rows: 'SALES' for the Sales and Audit log reports, 'INVENTORY' for the Inventory report.
 
 ## Eloquent model setup (every model)

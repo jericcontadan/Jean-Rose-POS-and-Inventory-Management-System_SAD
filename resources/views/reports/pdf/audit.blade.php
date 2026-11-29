@@ -1,6 +1,7 @@
 {{--
     Audit log PDF (landscape). Data: ReportService::auditLog().
     The audit rows of the period, newest first (with the user / action filters of the Audit Log page, if any).
+    Time is 12-hour with AM/PM; LOGIN / LOGOUT rows show "Account" as the module (both done in ReportService::auditLog).
 --}}
 @extends('reports.pdf.layout')
 

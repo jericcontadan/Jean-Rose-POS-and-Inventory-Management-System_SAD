@@ -58,7 +58,7 @@ final class Period
         ];
     }
 
-    // Friendly messages for rules() (same words as the old Excel export).
+    // Friendly messages for rules().
     public static function messages(): array
     {
         return [

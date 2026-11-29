@@ -62,7 +62,7 @@ Load the three fonts from Google Fonts (one `<link>` in the layout, next to the 
 | `03-pos-cashier.png` | `03-pos-cashier.html` | 3, and 5 (cashier view) |
 | `04-payment-receipt.png` | `04-payment-receipt.html` | 4 |
 | `05-inventory-owner.png` | `05-inventory-owner.html` | 9, and 5 (owner nav) |
-| `06-stock-price-product-import.png` | `06-stock-price-product-import.html` | 10, 12, 11 (import side) |
+| `06-stock-price-product-import.png` | `06-stock-price-product-import.html` | 10, 12 (the import card is not built) |
 | `07-sales-records-void.png` | `07-sales-records-void.html` | 7, 8 |
 | `08-alerts-daily-email.png` | `08-alerts-daily-email.html` | 6 |
 | `09-audit-log-export.png` | `09-audit-log-export.html` | 13, 11 (export side) |
@@ -78,10 +78,10 @@ The mockup is the newer design. Follow it for these points. The rules in `docs/0
 | Menu (5) | No side menu. Header bar: wordmark, nav tabs (owner only), Alerts button with count, "Signed in as …", Log out | Header nav with `.nav-pills`. Cashier has no tabs. Below about 900 px the tabs collapse into a menu button (tap, not hover). |
 | POS (3) | One "Cancel / Void" button. Each order line has − / + and Remove. No near-expiry filter tab | "Cancel / Void" clears the unpaid order after a confirm. − / + change quantity, Remove deletes the line. The near-expiry badge on each card is enough. |
 | Payment (4) | Quick cash buttons: "Exact ₱558.00", "₱600", "₱1,000" | Exact total, next ₱100 up, next ₱1,000 up. They only fill the Cash received box. |
-| Inventory (9) | Summary cards (Low stock, Out of stock, Near expiry). Update stock, Update price and a trash icon on every row. No Close button | Row buttons instead of selecting a row. Trash = Delete Row (only if no history). |
-| Stock, price, add product, import (10, 11, 12) | Shown as cards over Inventory | Build each as its own page with the card centered. |
+| Inventory (9) | Summary cards (Low stock, Out of stock, Near expiry). Update stock, Update price and a trash icon on every row. No Close button. Import and export buttons at the top | Row buttons instead of selecting a row. Trash = Delete Row (only if no history). No import; the only download is "Download PDF" (Inventory list). A row with nothing to remove keeps an empty slot where "Remove stock" would be, so the buttons line up. |
+| Stock, price, add product (10, 12) | Shown as cards over Inventory, with an import card | Build each as its own page with the card centered. The import card is not built (no import). |
 | Sales Records and Void (7, 8) | Void button on each row; void card on the right of the same page | Rows are items, but a void cancels the whole sale. Group rows by sale (receipt no. and time) and show Void once per sale. The mockup's sample rows and sample void card are different sales; that is only sample data. |
-| Audit Log (13) | Export card on the right of the page | No export card any more (Excel was replaced by PDF). The page has one "Download PDF" button for the log with the current dates and filters. All reports are on the Reports page. |
+| Audit Log (13) | Export card on the right of the page | No export card any more (reports are PDF). The page has one "Download PDF" button for the log with the current dates and filters. All reports are on the Reports page. |
 | Reports (11) | Not in the mockup | Built with the mockup's tokens: period pills (pink when active), white cards with the pink border, pink "Download PDF" pill. 3 cards per row at 1024-1280 px, 2 on a tablet, 1 on a phone. |
 | Sales Records (7) | One date, "vs yesterday" | Period pills + Custom range. Cards say "vs yesterday" (Today), "vs day before" (a past day) or "vs previous period" in green (`--jr-good`), red (`--jr-error`) or grey (`--jr-neutral`) by meaning. Date heading rows for longer periods. |
 | Alerts (6) | Left card is the page. Right side explains badges and the email | Build `/alerts` from the left card. Use the right side as the template for the daily email. |

@@ -20,6 +20,7 @@
     --jr-fill: #FFE3F1;
     --jr-border: #F5B5D6;
     --jr-border-soft: #FBD3E8;
+    --jr-col-line: #FDEAF4;              /* column lines of the wide tables, lighter than the row lines */
     --jr-danger: #8E0F3E;
     --jr-error: #B00020;
     --jr-near-expiry-bg: #FFE08A;
@@ -198,6 +199,15 @@ h1, h2, h3, h4, h5, h6, .btn {
     padding: 14px 16px;
 }
 .table > tbody td { padding: 12px 16px; vertical-align: middle; }
+
+/* Column lines on the wide tables only (Sales Records, Audit Log, Inventory): 2px, lighter than the row lines.
+   Not on the POS, Dashboard or small cards. "cell + cell" = every cell except the first one in its row. */
+.jr-audit-table > * > tr > * + *,
+.jr-inv-table > * > tr > * + * { border-left: 2px solid var(--jr-col-line); }
+@media (min-width: 600px) {   /* below 600px the Sales table becomes cards: no lines there */
+    .jr-sales-table > thead > tr > th + th,
+    .jr-sales-table > tbody > .jr-sales-sale-row > td + td { border-left: 2px solid var(--jr-col-line); }
+}
 
 /* Alerts (flash messages) */
 .alert { border-width: 2px; border-radius: var(--jr-radius); font-weight: 600; }
