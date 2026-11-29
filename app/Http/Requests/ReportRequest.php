@@ -12,6 +12,7 @@ use Illuminate\Validation\Rule;
 // The period (Today, Yesterday, This week, This month, Custom range) plus the optional filters:
 //   Sales Records PDF: q, status, discount, cashier (the filter bar of Sales Records)
 //   Audit log PDF:     user, action (the filters of the Audit Log page)
+//   Inventory list:    q (the Inventory search box)
 // Errors go into the "pdf" error bag, so the page the owner came from shows them.
 class ReportRequest extends FormRequest
 {
@@ -26,7 +27,8 @@ class ReportRequest extends FormRequest
     public function rules(): array
     {
         return Period::rules($this->all()) + [
-            'q' => ['nullable', 'string', 'max:20'],
+            // Sales Records: the receipt number (20). Inventory list: the Inventory search box (100, like the screen).
+            'q' => ['nullable', 'string', $this->route('report') === 'inventory' ? 'max:100' : 'max:20'],
             'status' => ['nullable', Rule::in(SaleService::STATUS_FILTERS)],
             'discount' => ['nullable', Rule::in(SaleService::DISCOUNT_FILTERS)],
             'cashier' => ['nullable', 'integer', 'min:1'],

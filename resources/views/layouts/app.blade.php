@@ -6,6 +6,10 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'POS') · Jean Rose</title>
 
+    {{-- JavaScript is on: class "js" on <html>. jeanrose.css then hides the Search / Apply buttons that live search
+         replaces (data-live-submit), before the page is drawn, so they never flash. --}}
+    <script>document.documentElement.classList.add('js');</script>
+
     {{-- Fonts: Nunito (body), Poppins (headings, buttons), Parisienne (wordmark) --}}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

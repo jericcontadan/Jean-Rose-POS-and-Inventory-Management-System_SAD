@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Services\AuditService;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 // Audit Log (screen 13, FR-09). OWNER only (route group can:owner).
 // READ ONLY: this controller only has index(). There is no edit or delete, on purpose (T18).
@@ -19,7 +19,8 @@ class AuditLogController extends Controller
 
     // GET /audit-log?from=2026-11-01&to=2026-11-12&user=3&action=SALE
     // All filters are optional and work together. No dates = today in Asia/Manila.
-    public function index(Request $request): View
+    // Live search asks for audit._live (only the parts that change), see Controller::pageOrLive().
+    public function index(Request $request): Response
     {
         $filters = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
@@ -39,7 +40,7 @@ class AuditLogController extends Controller
         $userId = isset($filters['user']) ? (int) $filters['user'] : null;
         $action = $filters['action'] ?? null;
 
-        return view('audit.index', [
+        return $this->pageOrLive($request, 'audit.index', 'audit._live', [
             'from' => $from,
             'to' => $to,
             'userId' => $userId,

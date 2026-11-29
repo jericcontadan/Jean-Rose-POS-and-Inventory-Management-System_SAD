@@ -626,7 +626,7 @@ class InventoryService
     // sorted by product name, then the batch that expires first. Only SELECTs, never changes stock.
     public function rowsForReport(): Collection
     {
-        return Inventory::with('batch.product.category')
+        return Inventory::with('batch.product.category', 'batch.product.supplier')
             ->join('product_batch', 'product_batch.batch_id', '=', 'inventory.batch_id')
             ->join('product', 'product.product_id', '=', 'product_batch.product_id')
             ->orderBy('product.product_name')
@@ -634,5 +634,15 @@ class InventoryService
             ->orderBy('inventory.inventory_id')
             ->select('inventory.*')
             ->get();
+    }
+
+    // Inventory search (the Inventory screen and the Inventory list PDF use the same rule):
+    // true when one of the fields (product name, product number, batch number, supplier) contains
+    // the search text, case ignored. An empty search matches every row.
+    public function matchesSearch(string $search, array $fields): bool
+    {
+        $search = trim($search);
+
+        return $search === '' || Str::contains(implode(' ', array_filter($fields)), $search, ignoreCase: true);
     }
 }

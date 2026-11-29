@@ -158,13 +158,13 @@ class InventoryTest extends TestCase
         $lotion = $this->makeProduct('Lotion Inv', 80, [[300, 6, 2]]);
         ProductBatch::where('product_id', $lotion->product_id)->update(['batch_number' => 'LOT-QZX9']);
 
-        // Returns which of the two products match the search.
+        // Returns which of the two products are in the list (the server sends only the matching rows).
         $matching = function (string $q) use ($serum, $lotion) {
             $rows = $this->get('/inventory?q='.urlencode($q))->assertOk()->viewData('rows');
 
             return [
-                'serum' => $this->rowsOf($rows, $serum)->first()['matches'],
-                'lotion' => $this->rowsOf($rows, $lotion)->first()['matches'],
+                'serum' => $this->rowsOf($rows, $serum)->isNotEmpty(),
+                'lotion' => $this->rowsOf($rows, $lotion)->isNotEmpty(),
             ];
         };
 
@@ -174,8 +174,10 @@ class InventoryTest extends TestCase
         $this->assertSame(['serum' => true, 'lotion' => false], $matching($serum->supplier->supplier_name));   // supplier
         $this->assertSame(['serum' => true, 'lotion' => true], $matching(''));                                 // empty = all
 
-        // Non-matching rows are sent hidden; the search text stays in the box.
-        $this->get('/inventory?q=lot-qzx9')->assertSee('value="lot-qzx9"', false);
+        // Non-matching rows are not sent at all; the search text stays in the box.
+        $this->get('/inventory?q=lot-qzx9')
+            ->assertSee('value="lot-qzx9"', false)
+            ->assertDontSee('Serum Inv');
     }
 
     public function test_search_with_no_match_shows_message(): void
@@ -184,7 +186,7 @@ class InventoryTest extends TestCase
 
         $response = $this->get('/inventory?q=zz-no-such-product-zz');
 
-        $this->assertFalse($response->viewData('rows')->contains('matches', true));
+        $this->assertTrue($response->viewData('rows')->isEmpty());
         // The "No products found." row is sent visible (no hidden attribute).
         $this->assertMatchesRegularExpression('/<tr id="invNoRows"\s*>/', $response->getContent());
     }

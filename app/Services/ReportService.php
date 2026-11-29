@@ -254,15 +254,26 @@ class ReportService
     // ---------- 5. Inventory list ----------
 
     // Every batch with its stock status worked out NOW, then the totals per status. No period: it is today's stock.
-    public function inventory(): array
+    // $search: the Inventory search box (empty = every batch). Same rule as the screen: InventoryService::matchesSearch().
+    public function inventory(string $search = ''): array
     {
-        $rows = $this->inventory->rowsForReport()->map(fn (Inventory $row) => [
-            'product' => $row->batch?->product?->product_name ?? '-',
-            'batch' => $row->batch?->batch_number ?? '-',
-            'expiry' => $row->batch?->expiry_date?->format('m/d/Y') ?? '-',
-            'quantity' => (int) $row->quantity_on_hand,
-            'status' => $this->status->statusForInventory($row),
-        ]);
+        $search = trim($search);
+
+        $rows = $this->inventory->rowsForReport()
+            ->filter(fn (Inventory $row) => $this->inventory->matchesSearch($search, [
+                $row->batch?->product?->product_name,
+                $row->batch?->product?->product_number,
+                $row->batch?->batch_number,
+                $row->batch?->product?->supplier?->supplier_name,
+            ]))
+            ->map(fn (Inventory $row) => [
+                'product' => $row->batch?->product?->product_name ?? '-',
+                'batch' => $row->batch?->batch_number ?? '-',
+                'expiry' => $row->batch?->expiry_date?->format('m/d/Y') ?? '-',
+                'quantity' => (int) $row->quantity_on_hand,
+                'status' => $this->status->statusForInventory($row),
+            ])
+            ->values();
 
         $totals = collect(self::STATUSES)->mapWithKeys(fn (string $status) => [$status => [
             'batches' => $rows->where('status', $status)->count(),
@@ -273,6 +284,8 @@ class ReportService
             'rows' => $rows,
             'totals' => $totals,
             'grand' => ['batches' => $rows->count(), 'quantity' => (int) $rows->sum('quantity')],
+            // Shown in the PDF header and added to the EXPORT audit row (empty search = no filter line).
+            'filterText' => $search === '' ? '' : 'Search: "'.$search.'"',
         ];
     }
 

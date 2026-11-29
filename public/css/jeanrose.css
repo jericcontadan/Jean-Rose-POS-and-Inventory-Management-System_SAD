@@ -1700,3 +1700,15 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-report-text { margin: 0; flex-grow: 1; }
 .jr-report-period { margin: 0; font-size: 14px; font-weight: 700; color: var(--jr-muted); }
 .jr-report-download { align-self: flex-start; min-height: var(--jr-control-height); }
+
+/* ---------- Live search (public/js/live-search.js): Sales Records, Inventory, Audit Log ---------- */
+/* JavaScript is on (class "js" on <html>, see layouts/app.blade.php): results come while typing, so the
+   Search / Apply / Show buttons are not needed. Without JavaScript they stay and work as before. */
+.js [data-live-submit] { display: none !important; }
+/* Small spinner next to the filters while the results load. Invisible (but keeping its place, so nothing
+   moves) until live-search.js adds "is-on". */
+.jr-live-loading { display: inline-flex; align-items: center; align-self: center; color: var(--jr-primary); visibility: hidden; }
+.jr-live-loading.is-on { visibility: visible; }
+/* The old results are dimmed while the new ones load */
+.jr-live-region { transition: opacity .15s ease; }
+.jr-live-region[aria-busy="true"] { opacity: .55; }
