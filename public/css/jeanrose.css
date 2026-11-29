@@ -1589,6 +1589,42 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-dash-label { font-weight: 700; color: var(--jr-text-strong); }
 .jr-dash-value { font-family: var(--jr-font-head); font-weight: 700; font-size: 26px; line-height: 1.2; }
 .jr-dash-note { font-size: 15px; color: var(--jr-muted); }
+/* Insights box: a white card with the pink border (like the cards above), two lists side by side from 1024px */
+.jr-dash-insights {
+    display: flex; flex-direction: column; gap: 14px;
+    background: var(--jr-panel);
+    border: 2px solid var(--jr-border);
+    border-radius: 18px;
+    padding: 16px 18px;
+}
+/* Three lists side by side (Reorder soon, Slow movers, Top sellers); the "Not enough sales" message takes the first two */
+.jr-dash-insight-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.jr-dash-insight-wide { grid-column: span 2; }
+@media (max-width: 1023.98px) {
+    .jr-dash-insight-cols { grid-template-columns: 1fr; }
+    .jr-dash-insight-wide { grid-column: auto; }
+}
+.jr-dash-insight-title { font-size: 17px; font-weight: 700; color: var(--jr-text-strong); margin: 0; }
+.jr-dash-insight-hint { font-size: 14px; color: var(--jr-muted); margin: 2px 0 6px; }
+/* One line per product: a link at least 44px high (easy to tap), soft line between lines.
+   Pink text and a › arrow always show it is a link (tablets have no hover); the underline on hover is extra for the PC. */
+.jr-dash-insight-line {
+    display: flex; align-items: center; gap: 8px;
+    min-height: 44px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--jr-border-soft);
+    color: var(--jr-primary);
+    font-weight: 600;
+    text-decoration: none;
+}
+.jr-dash-insight-line:last-of-type { border-bottom: 0; }
+.jr-dash-insight-line:hover .jr-dash-insight-text,
+.jr-dash-insight-line:focus-visible .jr-dash-insight-text { text-decoration: underline; }
+.jr-dash-insight-line:hover,
+.jr-dash-insight-line:active { color: var(--jr-primary-dark); }
+.jr-dash-insight-arrow { margin-left: auto; font-size: 22px; line-height: 1; }
+/* Small "Low stock" tag (the .jr-badge-low colours, smaller) */
+.jr-dash-insight-tag { font-size: 11px; padding: 2px 8px; white-space: nowrap; }
 .jr-dash-table { min-width: 720px; }
 .jr-dash-table > tbody > tr:last-child > td { border-bottom: 0; }
 

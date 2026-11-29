@@ -49,6 +49,17 @@ If one sale needs more than one batch, split it into several `sale_item` rows (o
   delete the batch's `alert_notification` rows, then its `inventory` row, then the `product_batch`. Deleting the last batch of a
   product also deletes the product. audit_log INVENTORY_UPDATE (module INVENTORY).
 
+## Dashboard insights (owner only, read only, InventoryService::insights)
+- Window: the last 30 days including today. Sold = quantity of SOLD items in PAID sales (voided items and cancelled sales
+  never count). Stock = quantity of the product's batches that are not expired.
+- Reorder soon: days left = stock / (sold / 30). Listed when under 7 days, fewest first:
+  "Vitamins: about 3 days left (2 in stock)" (days rounded down; "less than 1 day left" under one day). Out of stock is not listed
+  (it is already in the alerts).
+- Slow movers: stock (not expired) but nothing sold in the window: "Serum: 9 in stock, no sales in 30 days". Most stock first.
+- Nothing sold at all in the window: show "Not enough sales yet to estimate" instead of these two lists.
+- Top sellers this month: the top 3 products by pieces sold this month (SOLD items of PAID sales), the same calculation as the
+  Sales Summary PDF's Top 5 (`ReportService::topProducts`): "1. Conditioner: 3 sold · ₱345.00". None: "No sales this month yet."
+
 ## Audit log
 Write a row for: login (LOGIN, SALES), pay (SALE, SALES), void (VOID, SALES), restock, price change, add/edit/delete product
 (INVENTORY_UPDATE, INVENTORY), every PDF download (EXPORT, module INVENTORY for the Inventory list, SALES for the others;

@@ -1,7 +1,8 @@
 {{--
     Dashboard, OWNER only (the owner's home page after login). No mockup screen: built from the same
     pink cards, badges and table as Inventory and Sales Records (docs/design/design-tokens.md).
-    Needs $today, $dashboard (SaleService::dashboard) and $alertCounts (DashboardController). The view only shows them.
+    Needs $today, $dashboard (SaleService::dashboard), $alertCounts (DashboardController) and $insights
+    (InventoryService::insights: Reorder soon and Slow movers). The view only shows them.
     Money counts PAID sales and SOLD items only, the same rules as Sales Records.
     Exception: "Voided today (any sale day)" counts by the day of the void (voided_at), not the sale day.
 --}}
@@ -69,6 +70,61 @@
                         <span class="jr-dash-note">{{ $type === 'EXPIRED' ? 'Remove from the shelf' : 'View alerts' }}</span>
                     </a>
                 @endforeach
+            </div>
+        </section>
+
+        {{-- Insights (PAID sales, SOLD items only). Reorder soon and Slow movers use the last 30 days and stock that is
+             not expired; Top sellers uses this month (the same calculation as the Sales Summary PDF's Top 5).
+             At most 5 lines per list; each line opens Inventory filtered to that product. --}}
+        @php
+            $insightLists = [];
+            if ($insights['has_sales']) {
+                $insightLists[] = ['id' => 'dashReorder', 'title' => 'Reorder soon', 'hint' => 'Stock for fewer than 7 days at the current speed',
+                    'lines' => $insights['reorder'], 'empty' => 'Nothing to reorder this week.', 'lowTag' => false];
+                $insightLists[] = ['id' => 'dashSlow', 'title' => 'Slow movers', 'hint' => 'In stock, but no sales in the last 30 days',
+                    'lines' => $insights['slow'], 'empty' => 'No slow movers.', 'lowTag' => true];
+            }
+            // Top sellers: "1. Conditioner: 3 sold · ₱345.00"
+            $insightLists[] = ['id' => 'dashTop', 'title' => 'Top sellers this month', 'hint' => 'Most pieces sold in '.$today->format('F').' (paid sales)',
+                'lines' => $topSellers->map(fn (array $product, int $i) => [
+                    'product_number' => $product['product_number'],
+                    'text' => ($i + 1).". {$product['name']}: {$product['quantity']} sold · ".$peso($product['amount']),
+                    'low_stock' => false,
+                ]),
+                'empty' => 'No sales this month yet.', 'lowTag' => false];
+        @endphp
+        <section aria-labelledby="dashInsightsTitle">
+            <h2 id="dashInsightsTitle" class="jr-dash-title">Insights</h2>
+            <div class="jr-dash-insights" id="dashInsights">
+                <div class="jr-dash-insight-cols">
+                    {{-- No sale in 30 days: no estimate, this message takes the place of Reorder soon and Slow movers. --}}
+                    @unless ($insights['has_sales'])
+                        <p class="jr-dash-note mb-0 jr-dash-insight-wide" id="dashInsightsEmpty">Not enough sales yet to estimate.</p>
+                    @endunless
+                    @foreach ($insightLists as $list)
+                        <div id="{{ $list['id'] }}">
+                            <h3 class="jr-dash-insight-title">{{ $list['title'] }}</h3>
+                            <p class="jr-dash-insight-hint">{{ $list['hint'] }}</p>
+                            @forelse ($list['lines']->take(5) as $line)
+                                {{-- Pink text and a › arrow show that the line opens Inventory. Slow movers that are
+                                     also low stock get a small "Low stock" tag. --}}
+                                <a href="{{ route('inventory.index', ['q' => $line['product_number']]) }}" class="jr-dash-insight-line">
+                                    <span class="jr-dash-insight-text">{{ $line['text'] }}</span>
+                                    @if ($list['lowTag'] && $line['low_stock'])
+                                        <span class="jr-badge-low jr-dash-insight-tag">Low stock</span>
+                                    @endif
+                                    <span class="jr-dash-insight-arrow" aria-hidden="true">›</span>
+                                </a>
+                            @empty
+                                <p class="jr-dash-note mb-0">{{ $list['empty'] }}</p>
+                            @endforelse
+                            @if ($list['lines']->count() > 5)
+                                <p class="jr-dash-note mb-0">and {{ $list['lines']->count() - 5 }} more</p>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+                <a href="{{ route('inventory.index') }}" class="btn btn-outline-primary btn-pill jr-btn-row align-self-start">View all in Inventory</a>
             </div>
         </section>
 

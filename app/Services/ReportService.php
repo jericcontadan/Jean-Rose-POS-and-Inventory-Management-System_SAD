@@ -93,18 +93,7 @@ class ReportService
         $sales = $this->sales->allSalesForPeriod($period);
         $paid = $sales->where('sale_status', 'PAID');
 
-        // Top 5 products by pieces sold (SOLD items of PAID sales). Amount = their line amounts.
-        $topProducts = $paid
-            ->flatMap(fn (Sale $sale) => $sale->items->where('item_status', 'SOLD'))
-            ->groupBy(fn (SaleItem $item) => $item->batch->product_id)
-            ->map(fn (Collection $items) => [
-                'name' => $items->first()->displayName(),
-                'quantity' => (int) $items->sum('quantity'),
-                'amount' => round($items->sum(fn (SaleItem $item) => (float) $item->line_amount), 2),
-            ])
-            ->sortBy([['quantity', 'desc'], ['amount', 'desc'], ['name', 'asc']])
-            ->take(5)
-            ->values();
+        $topProducts = $this->topProductsOf($paid, 5);
 
         // One row for EVERY day of the period (a day with no sale shows 0).
         $byDay = $paid->groupBy(fn (Sale $sale) => $sale->sale_datetime->format('Y-m-d'));
@@ -134,6 +123,31 @@ class ReportService
                 'total' => round($totals['refunded_items'] + $totals['refunded_sales'], 2),
             ],
         ];
+    }
+
+    // The best-selling products of a period: the Sales Summary PDF's Top 5 and the Dashboard's "Top sellers this month".
+    public function topProducts(Period $period, int $limit): Collection
+    {
+        return $this->topProductsOf($this->sales->allSalesForPeriod($period)->where('sale_status', 'PAID'), $limit);
+    }
+
+    // Top products by pieces sold (SOLD items of PAID sales; $paid holds PAID sales only). Amount = their line amounts.
+    // product_number is the product's current number, so a link to Inventory finds it.
+    private function topProductsOf(Collection $paid, int $limit): Collection
+    {
+        return $paid
+            ->flatMap(fn (Sale $sale) => $sale->items->where('item_status', 'SOLD'))
+            ->groupBy(fn (SaleItem $item) => $item->batch->product_id)
+            ->map(fn (Collection $items) => [
+                'product_id' => (int) $items->first()->batch->product_id,
+                'product_number' => $items->first()->batch->product->product_number,
+                'name' => $items->first()->displayName(),
+                'quantity' => (int) $items->sum('quantity'),
+                'amount' => round($items->sum(fn (SaleItem $item) => (float) $item->line_amount), 2),
+            ])
+            ->sortBy([['quantity', 'desc'], ['amount', 'desc'], ['name', 'asc']])
+            ->take($limit)
+            ->values();
     }
 
     // ---------- 3. Senior/PWD Discount Report ----------

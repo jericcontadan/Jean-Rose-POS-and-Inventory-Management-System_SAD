@@ -23,7 +23,7 @@ the POS, cart and Pay Now routes return 403 for the owner (only the cashier sell
 | 11 | PDF Reports | GET `/reports`, GET `/reports/{report}/pdf` | Owner | product, product_batch, inventory, sale, sale_item, audit_log | FR-06, FR-08 | Extra |
 | 12 | Add or Edit Product | `/products/create`, `/products/{id}/edit` | Owner | product, product_batch, inventory, category, supplier | FR-06 | Extra |
 | 13 | Audit Log | GET `/audit-log` | Owner | audit_log | FR-09 | Core |
-| 15 | Dashboard | GET `/dashboard` | Owner | sale, sale_item, alert_notification | FR-08 | Extra |
+| 15 | Dashboard | GET `/dashboard` | Owner | sale, sale_item, alert_notification, product, product_batch, inventory | FR-08 | Extra |
 | 14 | Access Denied, Session Expired | 403 page, login redirect | All | none | Form A | Planned |
 | - | Health check | GET `/health` returns `ok` | Public | none | deploy | Core |
 
@@ -31,6 +31,8 @@ the POS, cart and Pay Now routes return 403 for the owner (only the cashier sell
 **Dashboard (15):** owner home page. Today's sales total and number of paid sales, this month's total, voided sales and voided items today (by void day)
 with the refund total, Senior/PWD discounts today, open alerts by type (links to Alerts), and the 5 latest sales (links to receipts).
 Same rules as Sales Records: money counts PAID sales and SOLD items only; a sale belongs to the day it was made.
+Under the alerts, an "Insights" box (read only): Reorder soon and Slow movers (at most 5 lines each) and Top sellers this month (top 3), every line links to that
+product in Inventory, plus "View all in Inventory". Rules in `04-business-rules.md` ("Dashboard insights").
 Exception: "Voided today (any sale day)" (voided sales, voided items, refund total) counts by the day of the void (`voided_at`, Asia/Manila),
 so a sale from yesterday voided today is in today's voids. Sales Records still groups by the sale day.
 

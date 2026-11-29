@@ -12,6 +12,7 @@ use App\Models\ProductBatch;
 use App\Models\SaleItem;
 use App\Models\Supplier;
 use App\Models\UserAccount;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -524,6 +525,102 @@ class InventoryService
     }
 
     // ---------- Reading only ----------
+
+    // Dashboard Insights: look at the last 30 days; "Reorder soon" = stock lasts fewer than 7 days.
+    public const INSIGHT_DAYS = 30;
+    public const REORDER_BELOW_DAYS = 7;
+
+    /**
+     * Dashboard "Insights" (owner only, read only). Uses the last INSIGHT_DAYS days including today.
+     *  - Sold: quantity of SOLD items in PAID sales (voided items and cancelled sales never count).
+     *  - Stock: quantity of the batches that are not expired (expired stock cannot be sold).
+     *  - Reorder soon: days left = stock / (sold / INSIGHT_DAYS) is under REORDER_BELOW_DAYS. Out of stock is skipped
+     *    (it is already in the alerts). Fewest days first.
+     *  - Slow movers: in stock, but nothing sold in the window. Most stock first.
+     *  - has_sales is false when nothing at all was sold in the window: the Dashboard then shows
+     *    "Not enough sales yet to estimate" instead of the lists.
+     * Only SELECTs: nothing is saved.
+     */
+    public function insights(CarbonInterface $today): array
+    {
+        $from = $today->copy()->subDays(self::INSIGHT_DAYS - 1)->startOfDay();
+        $to = $today->copy()->endOfDay();
+
+        // Pieces sold per product in the window: product_id => quantity.
+        $sold = DB::table('sale_item')
+            ->join('sale', 'sale.sale_id', '=', 'sale_item.sale_id')
+            ->join('product_batch', 'product_batch.batch_id', '=', 'sale_item.batch_id')
+            ->where('sale.sale_status', 'PAID')
+            ->where('sale_item.item_status', 'SOLD')
+            ->whereBetween('sale.sale_datetime', [$from, $to])
+            ->groupBy('product_batch.product_id')
+            ->selectRaw('product_batch.product_id, SUM(sale_item.quantity) AS sold')
+            ->pluck('sold', 'product_id')
+            ->map(fn ($quantity) => (int) $quantity);
+
+        if ($sold->sum() === 0) {
+            return ['has_sales' => false, 'reorder' => collect(), 'slow' => collect()];
+        }
+
+        // Stock per product, only batches that are not expired (expiry date today or later), only products with stock.
+        $stock = DB::table('inventory')
+            ->join('product_batch', 'product_batch.batch_id', '=', 'inventory.batch_id')
+            ->join('product', 'product.product_id', '=', 'product_batch.product_id')
+            ->where('product_batch.expiry_date', '>=', $today->toDateString())
+            ->groupBy('product.product_id', 'product.product_name', 'product.product_number')
+            // low_stock = 1 when one of these batches has the stored status LOW STOCK (the same as its Low stock alert).
+            ->selectRaw(
+                'product.product_id, product.product_name, product.product_number, SUM(inventory.quantity_on_hand) AS stock, '
+                .'MAX(inventory.stock_status = ?) AS low_stock',
+                [StockStatusService::LOW],
+            )
+            ->havingRaw('SUM(inventory.quantity_on_hand) > 0')
+            ->get();
+
+        $reorder = collect();
+        $slow = collect();
+
+        foreach ($stock as $product) {
+            $line = [
+                'product_id' => (int) $product->product_id,
+                'product_name' => $product->product_name,
+                'product_number' => $product->product_number,
+                'stock' => (int) $product->stock,
+                'low_stock' => (bool) $product->low_stock, // the Dashboard shows a small "Low stock" tag
+            ];
+            $soldQuantity = $sold->get($product->product_id, 0);
+
+            if ($soldQuantity === 0) {
+                $slow->push($line + [
+                    'days_left' => null,
+                    'text' => "{$line['product_name']}: {$line['stock']} in stock, no sales in ".self::INSIGHT_DAYS.' days',
+                ]);
+
+                continue;
+            }
+
+            // Average pieces sold per day, then how many days the stock lasts at that speed.
+            $daysLeft = $line['stock'] / ($soldQuantity / self::INSIGHT_DAYS);
+            if ($daysLeft < self::REORDER_BELOW_DAYS) {
+                $reorder->push($line + ['days_left' => $daysLeft, 'text' => $this->daysLeftText($line, $daysLeft)]);
+            }
+        }
+
+        return [
+            'has_sales' => true,
+            'reorder' => $reorder->sortBy('days_left')->values(),
+            'slow' => $slow->sortBy([['stock', 'desc'], ['product_name', 'asc']])->values(),
+        ];
+    }
+
+    // "Vitamins: about 3 days left (2 in stock)". Days are rounded down; under one day says so.
+    private function daysLeftText(array $line, float $daysLeft): string
+    {
+        $days = (int) floor($daysLeft);
+        $left = $days < 1 ? 'less than 1 day left' : 'about '.$days.' '.Str::plural('day', $days).' left';
+
+        return "{$line['product_name']}: {$left} ({$line['stock']} in stock)";
+    }
 
     // Inventory list PDF: every stock row with its batch, product and category,
     // sorted by product name, then the batch that expires first. Only SELECTs, never changes stock.
