@@ -3,20 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Services\AlertService;
+use App\Services\InventoryService;
+use App\Services\ReportService;
 use App\Services\SaleService;
 use App\Services\StockStatusService;
+use App\Support\Period;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 // Dashboard: the owner's home page after login. OWNER only (route group can:owner).
-// Thin controller: the numbers come from SaleService (same rules as Sales Records) and AlertService.
+// Thin controller: the numbers come from SaleService (same rules as Sales Records), AlertService and InventoryService (Insights).
 class DashboardController extends Controller
 {
     // The alert cards, in the order the owner should act on them.
     private const ALERT_TYPES = [StockStatusService::EXPIRED, StockStatusService::OUT, StockStatusService::NEAR, StockStatusService::LOW];
 
     // GET /dashboard
-    public function index(SaleService $sales, AlertService $alerts): View
+    public function index(SaleService $sales, AlertService $alerts, InventoryService $inventory, ReportService $reports): View
     {
         // Count the open alerts of each type (0 when a type has none).
         $groups = $alerts->openGrouped();
@@ -29,6 +32,10 @@ class DashboardController extends Controller
             'today' => Carbon::today(), // Asia/Manila (config/app.php)
             'dashboard' => $sales->dashboard(Carbon::today()),
             'alertCounts' => $alertCounts,
+            // Reorder soon and Slow movers from the last 30 days (read only, InventoryService::insights).
+            'insights' => $inventory->insights(Carbon::today()),
+            // Top 3 of this month: the same calculation as the Sales Summary PDF's Top 5 (ReportService::topProducts).
+            'topSellers' => $reports->topProducts(Period::fromInput(['period' => 'month']), 3),
         ]);
     }
 }
