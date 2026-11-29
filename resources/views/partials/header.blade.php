@@ -28,6 +28,8 @@
                        @if (request()->is('inventory*', 'products*')) aria-current="page" @endif>Inventory</a>
                     <a class="nav-link {{ request()->is('audit-log*') ? 'active' : '' }}" href="{{ url('/audit-log') }}"
                        @if (request()->is('audit-log*')) aria-current="page" @endif>Audit Log</a>
+                    <a class="nav-link {{ request()->is('reports*') ? 'active' : '' }}" href="{{ url('/reports') }}"
+                       @if (request()->is('reports*')) aria-current="page" @endif>Reports</a>
                 </nav>
             </div>
         @endcan

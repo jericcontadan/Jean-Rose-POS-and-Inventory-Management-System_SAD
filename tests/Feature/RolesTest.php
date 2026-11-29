@@ -13,7 +13,7 @@ class RolesTest extends TestCase
 {
     use DatabaseTransactions;
 
-    private const OWNER_PAGES = ['/dashboard', '/sales', '/inventory', '/audit-log'];
+    private const OWNER_PAGES = ['/dashboard', '/sales', '/inventory', '/audit-log', '/reports'];
 
     private function makeUser(string $role): UserAccount
     {

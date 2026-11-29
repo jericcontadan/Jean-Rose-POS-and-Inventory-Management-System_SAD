@@ -51,8 +51,8 @@ If one sale needs more than one batch, split it into several `sale_item` rows (o
 
 ## Audit log
 Write a row for: login (LOGIN, SALES), pay (SALE, SALES), void (VOID, SALES), restock, price change, add/edit/delete product,
-Excel import (INVENTORY_UPDATE, INVENTORY), Excel export (EXPORT, module SALES for Sales/Audit log, INVENTORY for Inventory;
-details like `Sales report 2026-11-16 to 2026-11-16`). The audit log is read-only in the app.
+Excel import (INVENTORY_UPDATE, INVENTORY), every PDF download (EXPORT, module INVENTORY for the Inventory list, SALES for the others;
+details like `Sales Summary PDF 2026-11-01 to 2026-11-29`, plus the filters in brackets). The audit log is read-only in the app.
 
 ## Login and security
 - `username` + password, only `is_active = 1`. Wrong login shows one generic message. Limit to 5 tries per minute.
@@ -82,13 +82,46 @@ details like `Sales report 2026-11-16 to 2026-11-16`). The audit log is read-onl
 - SMS option (planned): 6-digit code stored hashed in `password_reset_tokens.token`, valid 10 minutes, max 5 tries, sent by Semaphore.
 - Same response whether or not the account exists. Only active accounts. Each link or code works once.
 
-## Excel (maatwebsite/excel)
-- Export: Sales Records by date range, Inventory list, Audit log (OWNER only). Card on the Audit Log page, GET `/exports/download`.
-  Dates: empty = today, To not before From, no future dates. File names `JeanRose_Sales_<from>_to_<to>.xlsx`,
-  `JeanRose_Inventory_<today>.xlsx`, `JeanRose_AuditLog_<from>_to_<to>.xlsx`. Bold header, peso format, real Excel dates.
-  Sales report ends with a TOTAL row that counts COMPLETED (PAID) sales only; voided sales are listed as "Voided".
-  Zero is always written as 0 / ₱0.00, never a blank cell (TOTAL row, Discount, Qty). A report with no rows gets one row
-  saying so ("No sales in this date range", "No products in the inventory", "No audit records in this date range").
+## Periods (Sales Records and PDF reports)
+- Quick buttons: Today (default), Yesterday, This week (Monday to today), This month (1st to today), Custom range (From and To).
+  Dates are Asia/Manila. Custom range: both dates required, To not before From, no future dates, at most 366 days.
+  The old `?date=YYYY-MM-DD` link still works (one day).
+- Previous period (the cards say "vs yesterday" for Today, "vs day before" for a past day, "vs previous period" for longer periods): one day -> the day before; this week so far -> the same days of last week;
+  this month so far -> the same days of last month, stopping at last month's last day (Mar 1-30 -> Feb 1-28);
+  a full calendar month -> the full month before it (Oct 1-31 -> Sep 1-30); any other range -> the same number of days just before it.
+  A period that includes today (Today, This week, This month, or a custom range ending today) only has the sales up to now,
+  so the previous period stops at the same time of day on its last day (today until 12:58 PM vs yesterday until 12:58 PM;
+  this week Mon to Wed 12:58 PM vs last Mon to last Wed 12:58 PM). When last month is shorter, its whole last day counts.
+- Comparison colours on the Sales Records cards: Total sales and Paid transactions up = green, down = red;
+  Cancelled and Refunded down = green, up = red; Discounts given always grey. Previous 0 and now more than 0 = "New";
+  both 0 = "—"; no change = "0%" in grey.
+- Sales Records with more than one day: a date heading per day with that day's paid count and subtotal (PAID only).
+  The End-of-day summary (Close Sales) only shows when one day is selected.
+
+## PDF reports (barryvdh/laravel-dompdf)
+- OWNER only (route group `can:owner`). Page `/reports`; quick Download PDF buttons on Sales Records (current period and filters),
+  Inventory and Audit Log (current dates and filters). GET `/reports/{report}/pdf` with report = sales, summary, discounts, voids,
+  inventory, audit. Every download writes one EXPORT row in audit_log (see Audit log above).
+- Every page: shop name, report title and period at the top; footer "Generated on <m/d/Y h:i A> (Asia/Manila) by <username>"
+  and "Page X of Y". Font DejaVu Sans so ₱ prints. A4; Sales Records, Void Report and Audit log are landscape.
+  The PDF allows print and copy only (no editing). This stops casual edits; it is not a digital signature.
+- Counting: only PAID sales and SOLD items are in totals. Voided sales and voided items are listed in grey but not counted.
+  Discounts are shown by type: Senior (with ID number), PWD (with ID number), Near-expiry. A sale belongs to the day it was made.
+- Sales Records: sales grouped per day with the day subtotal, then totals (paid, cancelled, gross, discounts by type, net).
+  "Refunded (already not counted)" is an info line UNDER the total: voided items are already left out, nothing is subtracted again.
+- Sales Summary: page 1 = totals, top 5 products (quantity sold), discounts by type, refunds (voided items and voided sales);
+  then sales per day in compact rows (a full month fits on one page).
+- Senior/PWD Discount Report: one row per discounted sale (date, receipt no, customer name, ID number, type, gross, discount, net);
+  totals per type (PAID only).
+- Void Report: one row per voided item or whole sale, by the DAY OF THE VOID (`voided_at`): date and time, receipt no, product,
+  qty, amount (money given back), reason, voided by. A sale cancelled because all its items were voided shows as its item rows.
+- Inventory list: product, batch, expiry, quantity, status (now); totals per status. No period ("As of <date time>").
+- File names: `JeanRose_<Report>_<from>_to_<to>.pdf` (`SalesRecords`, `SalesSummary`, `SeniorPWD`, `Voids`, `AuditLog`)
+  and `JeanRose_Inventory_<today>.pdf`. An empty report shows one row saying so, and totals of 0 / ₱0.00.
+- Layout: discounts are always negative amounts (-₱30.00; none = ₱0.00). Small tables are never split over two pages, a heading
+  stays with its table, a TOTAL row (or a day's last sale) never starts a page alone. Inventory shows "AS OF <date time>" instead of "PERIOD".
+
+## Excel import (planned)
 - Import (planned): template columns `product_number, product_name, category_name, supplier_name, cost_price, unit_price,
   batch_number, expiry_date, quantity, reorder_level`. Validate first, show rows with errors, save only valid rows in a transaction,
   default `image_path = 'images/placeholder.png'`, write an audit_log row.

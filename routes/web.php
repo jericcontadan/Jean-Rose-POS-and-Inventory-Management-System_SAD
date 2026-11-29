@@ -4,7 +4,6 @@ use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\ExportController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PasswordResetController;
@@ -12,7 +11,9 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SalesRecordController;
+use App\Services\ReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -86,7 +87,7 @@ Route::middleware(['auth', 'can:owner'])->group(function () {
     Route::post('/products/{product}/batches', [ProductController::class, 'storeBatch'])->name('products.batches.store')->block(10, 10);
     Route::delete('/inventory/{inventory}', [InventoryController::class, 'destroy'])->name('inventory.destroy')->block(10, 10);
 
-    // Sales Records: date filter, sales grouped by receipt, daily summary, Close summary.
+    // Sales Records: period buttons, sales grouped by receipt (and by day), summary cards, End-of-day summary.
     Route::get('/sales', [SalesRecordController::class, 'index'])->name('sales.index');
 
     // Void a Sale. block(): two taps on "Confirm void" run one after the other, never at the same time.
@@ -98,6 +99,9 @@ Route::middleware(['auth', 'can:owner'])->group(function () {
     // Audit Log: READ ONLY. GET only, on purpose: there is no route to edit or delete audit rows (T18).
     Route::get('/audit-log', [AuditLogController::class, 'index'])->name('audit.index');
 
-    // Excel export (the Export card on the Audit Log page): Sales, Inventory or Audit log as .xlsx.
-    Route::get('/exports/download', [ExportController::class, 'download'])->name('exports.download');
+    // Reports: the period buttons and the 6 PDF reports. GET only: a download changes nothing but the audit log.
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/{report}/pdf', [ReportController::class, 'download'])
+        ->whereIn('report', array_keys(ReportService::TITLES))
+        ->name('reports.download');
 });

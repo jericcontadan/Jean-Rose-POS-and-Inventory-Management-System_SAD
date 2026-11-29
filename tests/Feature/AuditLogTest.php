@@ -259,18 +259,24 @@ class AuditLogTest extends TestCase
         $this->assertSame($before, AuditLog::count());
     }
 
-    // ---------- export (Excel export step; the full tests are in ExcelExportTest) ----------
+    // ---------- Download PDF (the full tests are in PdfReportsTest) ----------
 
-    public function test_export_card_is_a_working_form(): void
+    public function test_download_pdf_keeps_the_dates_and_filters_and_the_export_card_is_gone(): void
     {
-        $this->get('/audit-log')
-            ->assertOk()
-            ->assertSee('href="#exportCard"', false)                          // "Export Excel" jumps to the card
-            ->assertSee('action="'.route('exports.download').'"', false)
-            ->assertDontSee('disabled>Download .xlsx</button>', false)
-            ->assertSee('Export to Excel');
+        $url = route('reports.download', [
+            'report' => 'audit', 'period' => 'custom', 'from' => '2030-01-18', 'to' => '2030-01-19',
+            'user' => $this->owner->user_id, 'action' => 'SALE',
+        ]);
 
-        // The only export route is the owner-only download (GET, so it changes nothing but the audit row).
-        $this->assertTrue(Route::has('exports.download'));
+        $this->get("/audit-log?from=2030-01-18&to=2030-01-19&user={$this->owner->user_id}&action=SALE")
+            ->assertOk()
+            ->assertSee('href="'.e($url).'"', false)
+            ->assertSee('>Download PDF</a>', false)
+            ->assertDontSee('id="exportCard"', false)        // the Export card moved to the Reports page
+            ->assertDontSee('Export to Excel');
+
+        // The Excel export route is gone; the PDF download is a GET (it changes nothing but the audit row).
+        $this->assertFalse(Route::has('exports.download'));
+        $this->assertTrue(Route::has('reports.download'));
     }
 }

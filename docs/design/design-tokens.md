@@ -24,6 +24,8 @@ Taken from the team's mockup. This project uses Bootstrap 5 from a CDN (no npm, 
 | `--jr-border-soft` | `#FBD3E8` | Table row lines, dashed dividers |
 | `--jr-danger` | `#8E0F3E` | Out of stock badge, Confirm void, filled Void button |
 | `--jr-error` | `#B00020` | Form error text and error input border |
+| `--jr-good` | `#1B7A3D` | Sales Records comparison that moved the good way (green, 5.4:1 on white) |
+| `--jr-neutral` | `#6E6368` | Neutral comparison, "—" and Discounts given (grey, 5.8:1 on white) |
 | `--jr-near-expiry-bg` / `-text` | `#FFE08A` / `#5A3B00` | NEAR EXPIRY badge |
 | `--jr-low-bg` / `-text` | `#FFD0B0` / `#6B2D00` | LOW STOCK badge, "rows have errors" box |
 | `--jr-ok-bg` / `-text` | `#D3F3EF` / `#0A5F63` | OK badge, NEW STOCK box, "rows are ready" box, discount line text |
@@ -79,5 +81,7 @@ The mockup is the newer design. Follow it for these points. The rules in `docs/0
 | Inventory (9) | Summary cards (Low stock, Out of stock, Near expiry). Update stock, Update price and a trash icon on every row. No Close button | Row buttons instead of selecting a row. Trash = Delete Row (only if no history). |
 | Stock, price, add product, import (10, 11, 12) | Shown as cards over Inventory | Build each as its own page with the card centered. |
 | Sales Records and Void (7, 8) | Void button on each row; void card on the right of the same page | Rows are items, but a void cancels the whole sale. Group rows by sale (receipt no. and time) and show Void once per sale. The mockup's sample rows and sample void card are different sales; that is only sample data. |
-| Audit Log (13) | Export card on the right of the page | The export card has: Inventory list / Sales Records / Audit log, From and To dates, Download .xlsx. |
+| Audit Log (13) | Export card on the right of the page | No export card any more (Excel was replaced by PDF). The page has one "Download PDF" button for the log with the current dates and filters. All reports are on the Reports page. |
+| Reports (11) | Not in the mockup | Built with the mockup's tokens: period pills (pink when active), white cards with the pink border, pink "Download PDF" pill. 3 cards per row at 1024-1280 px, 2 on a tablet, 1 on a phone. |
+| Sales Records (7) | One date, "vs yesterday" | Period pills + Custom range. Cards say "vs yesterday" (Today), "vs day before" (a past day) or "vs previous period" in green (`--jr-good`), red (`--jr-error`) or grey (`--jr-neutral`) by meaning. Date heading rows for longer periods. |
 | Alerts (6) | Left card is the page. Right side explains badges and the email | Build `/alerts` from the left card. Use the right side as the template for the daily email. |

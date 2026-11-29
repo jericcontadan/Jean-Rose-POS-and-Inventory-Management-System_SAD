@@ -393,7 +393,7 @@ class SalesRecordsTest extends TestCase
             ->assertViewHas('sales', fn ($sales) => $sales->count() === 1);
     }
 
-    // ---------- comparison with the day before ----------
+    // ---------- comparison with the previous period (colours by meaning) ----------
 
     public function test_cards_compare_with_the_day_before(): void
     {
@@ -402,16 +402,144 @@ class SalesRecordsTest extends TestCase
         $this->makeSale('2030-02-06 09:00:00', [[$serum, 2, 100, 0]]);                  // today: 2 sales, 300.00
         $this->makeSale('2030-02-06 10:00:00', [[$serum, 1, 100, 0]]);
 
+        // A day that is not today says "vs day before" ("vs yesterday" is only for Today).
         $this->get('/sales?date=2030-02-06')->assertOk()
-            ->assertSee('<span class="jr-sales-change is-up">▲ 50% vs yesterday</span>', false)   // total 300 vs 200
-            ->assertSee('<span class="jr-sales-change is-up">▲ 100% vs yesterday</span>', false)  // paid 2 vs 1
-            ->assertSee('<span class="jr-sales-change is-none">— vs yesterday</span>', false);     // cancelled 0 vs 0
+            ->assertSee('<span class="jr-sales-change is-good">▲ 50% vs day before</span>', false)   // total 300 vs 200
+            ->assertSee('<span class="jr-sales-change is-good">▲ 100% vs day before</span>', false)  // paid 2 vs 1
+            ->assertSee('<span class="jr-sales-change is-neutral">—</span>', false);                       // cancelled 0 vs 0
 
         // The next day sells less: red, down.
         $this->makeSale('2030-02-07 09:00:00', [[$serum, 1, 100, 0]]);                  // 100.00 vs 300.00
         $this->get('/sales?date=2030-02-07')
-            ->assertSee('<span class="jr-sales-change is-down">▼ 67% vs yesterday</span>', false)
-            ->assertSee('<span class="jr-sales-change is-down">▼ 50% vs yesterday</span>', false);
+            ->assertSee('<span class="jr-sales-change is-bad">▼ 67% vs day before</span>', false)
+            ->assertSee('<span class="jr-sales-change is-bad">▼ 50% vs day before</span>', false);
+    }
+
+    public function test_cancelled_up_is_red_down_is_green_and_discounts_are_grey(): void
+    {
+        $serum = $this->product('Serum', 100);
+        // Day before: 1 cancelled sale, no discount. This day: 2 cancelled sales and a discounted sale.
+        $this->makeSale('2030-02-12 09:00:00', [[$serum, 1, 100, 0]], 'CANCELLED', 'test');
+        $this->makeSale('2030-02-13 09:00:00', [[$serum, 1, 100, 0]], 'CANCELLED', 'test');
+        $this->makeSale('2030-02-13 10:00:00', [[$serum, 1, 100, 0]], 'CANCELLED', 'test');
+        $this->makeSale('2030-02-13 11:00:00', [[$serum, 1, 100, 10]]);
+
+        $this->get('/sales?date=2030-02-13')->assertOk()
+            ->assertSee('<span class="jr-sales-change is-bad">▲ 100% vs day before</span>', false) // cancelled 2 vs 1: bad
+            ->assertSee('<span class="jr-sales-change is-neutral">New</span>', false)                   // discounts 10 vs 0: grey
+            ->assertSee('<span class="jr-sales-change is-good">New</span>', false);                     // sales 90 vs 0: good
+
+        // Fewer cancelled sales the next day: green.
+        $this->get('/sales?date=2030-02-14')->assertOk()
+            ->assertSee('<span class="jr-sales-change is-good">▼ 100% vs day before</span>', false);
+    }
+
+    // ---------- periods longer than one day ----------
+
+    public function test_week_groups_sales_under_date_headings_with_day_subtotals(): void
+    {
+        Carbon::setTestNow('2030-02-20 15:00:00'); // Wednesday: This week = Mon 02/18 to Wed 02/20
+        $serum = $this->product('Serum', 100);
+        $monday = $this->makeSale('2030-02-18 09:00:00', [[$serum, 2, 100, 0]]);           // 200.00
+        $this->makeSale('2030-02-18 10:00:00', [[$serum, 1, 100, 0]], 'CANCELLED', 'test');  // listed, not counted
+        $wednesday = $this->makeSale('2030-02-20 09:00:00', [[$serum, 3, 100, 0]]);        // 300.00
+        $lastWeek = $this->makeSale('2030-02-15 09:00:00', [[$serum, 1, 100, 0]]);         // Friday before: not shown
+
+        $this->get('/sales?period=week')->assertOk()
+            ->assertSee('This week · Feb 18 – Feb 20, 2030')
+            ->assertSeeInOrder([
+                'Monday, February 18, 2030', '1 paid · ₱200.00', $monday->receiptNumber(),
+                'Wednesday, February 20, 2030', '1 paid · ₱300.00', $wednesday->receiptNumber(),
+            ])
+            ->assertDontSee($lastWeek->receiptNumber())
+            ->assertSee('id="summaryTotal">₱500.00', false)
+            // A week compares with the same days of last week (Mon-Wed). Last Friday's sale is not one of them,
+            // so last week has 0 -> "New". "vs yesterday" / "vs day before" are only for one day.
+            ->assertSee('<span class="jr-sales-change is-good">New</span>', false)
+            ->assertDontSee('vs yesterday')
+            ->assertDontSee('vs day before')
+            // No End-of-day summary for a week; Download PDF keeps the period.
+            ->assertDontSee('End-of-day summary')
+            ->assertDontSee('id="closeSalesModal"', false)
+            ->assertSee('href="'.e(route('reports.download', ['report' => 'sales', 'period' => 'week'])).'"', false);
+
+        // One day: no date headings, and the End-of-day summary is back.
+        $this->get('/sales?period=today')->assertOk()
+            ->assertDontSee('jr-sales-dayhead-date', false)
+            ->assertSee('End-of-day summary');
+    }
+
+    public function test_periods_with_today_compare_up_to_the_same_time_of_day(): void
+    {
+        Carbon::setTestNow('2030-03-13 12:58:00'); // Wednesday, 12:58 PM
+        $serum = $this->product('Serum', 100);
+        $this->makeSale('2030-03-13 10:00:00', [[$serum, 3, 100, 0]]);   // today:     300.00
+        $this->makeSale('2030-03-12 09:00:00', [[$serum, 2, 100, 0]]);   // yesterday: 200.00 before 12:58 PM (counted)
+        $this->makeSale('2030-03-12 15:00:00', [[$serum, 5, 100, 0]]);   // yesterday: 500.00 after 12:58 PM (not counted)
+        $this->makeSale('2030-03-04 11:00:00', [[$serum, 1, 100, 0]]);   // last Monday: 100.00 (counted for the week)
+        $this->makeSale('2030-03-06 14:00:00', [[$serum, 4, 100, 0]]);   // last Wednesday after 12:58 PM (not counted)
+
+        // Today until 12:58 PM (300) vs yesterday until 12:58 PM (200): up 50%. The whole of yesterday (700) would say down 57%.
+        $this->get('/sales?period=today')->assertOk()
+            ->assertSee('<span class="jr-sales-change is-good">▲ 50% vs yesterday</span>', false)  // total sales
+            ->assertDontSee('vs day before')
+            ->assertDontSee('vs previous period');
+
+        // This week (Mon 03/11 to Wed 12:58 PM): 300 + 700 = 1,000.00 vs last Mon to last Wed 12:58 PM: 100.00 -> up 900%.
+        $this->get('/sales?period=week')->assertOk()
+            ->assertSee('id="summaryTotal">₱1,000.00', false)
+            ->assertSee('<span class="jr-sales-change is-good">▲ 900% vs previous period</span>', false);
+
+        // Yesterday does not include today: the whole day (700) vs the whole day before (0) -> "New".
+        $this->get('/sales?period=yesterday')->assertOk()
+            ->assertSee('id="summaryTotal">₱700.00', false)
+            ->assertSee('<span class="jr-sales-change is-good">New</span>', false);
+
+        // A past day is compared with the whole day before it, and says "vs day before":
+        // on 03/14, 03/13 is "Yesterday" (button or ?date=), 300 vs the whole of 03/12 (700).
+        Carbon::setTestNow('2030-03-14 08:00:00');
+        $this->get('/sales?period=yesterday')->assertOk()
+            ->assertSee('<span class="jr-sales-change is-bad">▼ 57% vs day before</span>', false)
+            ->assertDontSee('vs yesterday');
+        $this->get('/sales?date=2030-03-13')->assertOk()
+            ->assertSee('<span class="jr-sales-change is-bad">▼ 57% vs day before</span>', false);
+    }
+
+    public function test_filters_page_links_and_void_links_keep_the_period(): void
+    {
+        Carbon::setTestNow('2030-02-28 15:00:00');
+        $serum = $this->product('Serum', 120);
+        for ($i = 0; $i < 21; $i++) {
+            $this->makeSale('2030-02-'.str_pad((string) (1 + $i), 2, '0', STR_PAD_LEFT).' 08:00:00', [[$serum, 1, 120, 0]]);
+        }
+
+        $response = $this->get('/sales?period=custom&from=2030-02-01&to=2030-02-25&status=PAID')->assertOk()
+            ->assertViewHas('sales', fn ($sales) => $sales->total() === 21)
+            // The filter form keeps the period, the page links keep period + filter.
+            ->assertSee('<input type="hidden" name="period" value="custom">', false)
+            ->assertSee('<input type="hidden" name="from" value="2030-02-01">', false)
+            ->assertSee('<input type="hidden" name="to" value="2030-02-25">', false)
+            ->assertSee('period=custom&amp;from=2030-02-01&amp;to=2030-02-25&amp;status=PAID&amp;page=2', false)
+            // The period buttons keep the filter.
+            ->assertSee('href="'.e(route('sales.index', ['period' => 'week', 'status' => 'PAID'])).'"', false);
+
+        $first = $response->viewData('sales')->first();
+        $response->assertSee(e(route('sales.index', [
+            'period' => 'custom', 'from' => '2030-02-01', 'to' => '2030-02-25', 'status' => 'PAID', 'void' => $first->sale_id,
+        ])), false);
+
+        // After a void the owner comes back to the same period and filter.
+        $this->post(route('sales.void', ['sale' => $first, 'period' => 'custom', 'from' => '2030-02-01', 'to' => '2030-02-25', 'status' => 'PAID']), ['reason' => 'wrong item'])
+            ->assertRedirect(route('sales.index', ['period' => 'custom', 'from' => '2030-02-01', 'to' => '2030-02-25', 'status' => 'PAID']));
+    }
+
+    public function test_bad_periods_are_refused(): void
+    {
+        Carbon::setTestNow('2030-02-28 15:00:00');
+        $this->get('/sales?period=fortnight')->assertSessionHasErrors('period');
+        $this->get('/sales?period=custom')->assertSessionHasErrors(['from', 'to']);
+        $this->get('/sales?period=custom&from=2030-02-10&to=2030-02-01')->assertSessionHasErrors('to');
+        $this->get('/sales?period=custom&from=2030-02-10&to=2030-03-01')->assertSessionHasErrors('to'); // future
     }
 
     // ---------- empty state ----------
@@ -419,29 +547,30 @@ class SalesRecordsTest extends TestCase
     public function test_empty_day_and_no_match_show_an_empty_state_instead_of_the_table(): void
     {
         $this->get('/sales?date=2030-02-10')->assertOk()
-            ->assertSee('No sales for this day')
-            ->assertSee('Nothing was sold on 02/10/2030')
+            ->assertSee('No sales for this period')
+            ->assertSee('Nothing was sold in this period')
             ->assertDontSee('<table class="table jr-sales-table">', false);
 
         $serum = $this->product('Serum', 120);
         $this->makeSale('2030-02-11 09:00:00', [[$serum, 1, 120, 0]]);
 
         $this->get('/sales?date=2030-02-11&status=CANCELLED')->assertOk()
-            ->assertSee('No sales for this day')
+            ->assertSee('No sales for this period')
             ->assertSee('matches these filters')
             ->assertSee('Clear filters')
             ->assertDontSee('<table class="table jr-sales-table">', false);
     }
 
-    public function test_export_links_to_that_day_and_void_is_a_link_for_paid_sales_only(): void
+    public function test_download_pdf_links_to_that_day_and_void_is_a_link_for_paid_sales_only(): void
     {
         $serum = $this->product('Serum', 120);
         $paid = $this->makeSale('2030-01-21 09:00:00', [[$serum, 1, 120, 0]]);
         $this->makeSale('2030-01-21 10:00:00', [[$serum, 1, 120, 0]], 'CANCELLED', 'test');
 
         $response = $this->get('/sales?date=2030-01-21')
-            // Export to Excel downloads the Sales report of this day (ExcelExportTest checks the file).
-            ->assertSee(route('exports.download', ['report' => 'sales', 'from' => '2030-01-21', 'to' => '2030-01-21']))
+            // Download PDF downloads the Sales Records PDF of this day (PdfReportsTest checks the file).
+            ->assertSee(route('reports.download', ['report' => 'sales', 'date' => '2030-01-21']))
+            ->assertDontSee('Export to Excel')
             ->assertSee('Close Sales'); // the Close summary box is on the page
 
         // Void (Step 7) is now a working link that opens the void card, shown once, only for the PAID sale.

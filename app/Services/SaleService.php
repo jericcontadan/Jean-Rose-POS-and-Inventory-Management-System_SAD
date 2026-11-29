@@ -9,8 +9,10 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\UserAccount;
+use App\Support\Period;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -20,6 +22,10 @@ use Illuminate\Support\Str;
 // Prices and totals are always worked out here from the database; nothing from the browser is trusted.
 class SaleService
 {
+    // The values of the Status and Discount filters on Sales Records (also allowed on the Sales Records PDF).
+    public const STATUS_FILTERS = ['PAID', 'CANCELLED', 'VOIDED_ITEMS'];
+    public const DISCOUNT_FILTERS = ['SENIOR', 'PWD', 'NEAR_EXPIRY', 'NONE'];
+
     public function __construct(
         private BatchPickerService $picker,
         private StockStatusService $status,
@@ -314,53 +320,54 @@ class SaleService
             ->implode(', ');
     }
 
-    // The sales of one day (by sale_datetime), oldest first, 20 sales per page.
+    // The sales of the period (by sale_datetime), oldest first, 20 sales per page.
     // Paginated by SALE, not by item row, so one receipt is never split over two pages.
-    // Optional $filters (all from the filter bar above the table):
-    //   q        receipt number: "S-0012", "s12" or "12" -> sale_id 12
-    //   status   PAID, CANCELLED or VOIDED_ITEMS (a sale with at least one voided item)
-    //   discount SENIOR, PWD, NEAR_EXPIRY (an item with a near-expiry %) or NONE (no discount at all)
-    //   cashier  user_id of the cashier who made the sale
-    public function salesForDate(CarbonInterface $date, array $filters = [], int $perPage = 20): LengthAwarePaginator
+    // Optional $filters: see applyFilters().
+    public function salesForPeriod(Period $period, array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
         $query = Sale::with(['cashier', 'voidedBy', 'items.batch.product.category', 'items.voidedBy'])
-            ->whereBetween('sale_datetime', $this->dayRange($date));
+            ->whereBetween('sale_datetime', $period->range());
 
-        if (! empty($filters['q'])) {
-            // Keep only the digits: "S-0012" -> 12. No digits at all -> nothing matches.
-            $id = (int) preg_replace('/\D/', '', $filters['q']);
-            $query->where('sale_id', $id);
-        }
-
-        match ($filters['status'] ?? null) {
-            'PAID' => $query->where('sale_status', 'PAID'),
-            'CANCELLED' => $query->where('sale_status', 'CANCELLED'),
-            'VOIDED_ITEMS' => $query->whereHas('items', fn ($q) => $q->where('item_status', 'VOIDED')),
-            default => null,
-        };
-
-        match ($filters['discount'] ?? null) {
-            'SENIOR', 'PWD' => $query->where('discount_type', $filters['discount']),
-            'NEAR_EXPIRY' => $query->whereHas('items', fn ($q) => $q->where('discount_percent', '>', 0)),
-            'NONE' => $query->where('discount_type', 'NONE')
-                ->whereDoesntHave('items', fn ($q) => $q->where('discount_percent', '>', 0)),
-            default => null,
-        };
-
-        if (! empty($filters['cashier'])) {
-            $query->where('user_id', (int) $filters['cashier']);
-        }
-
-        return $query->orderBy('sale_datetime')
+        return $this->applyFilters($query, $filters)
+            ->orderBy('sale_datetime')
             ->orderBy('sale_id')
             ->paginate($perPage)
-            ->withQueryString(); // keep ?date= on the page links
+            ->withQueryString(); // keep the period and the filters on the page links
     }
 
-    // The cashiers who made a sale on that day (for the Cashier filter), by username.
-    public function cashiersForDate(CarbonInterface $date): Collection
+    // Every sale of the period with the same filters, NOT paginated (Sales Records PDF).
+    public function allSalesForPeriod(Period $period, array $filters = []): Collection
     {
-        return UserAccount::whereIn('user_id', Sale::whereBetween('sale_datetime', $this->dayRange($date))->select('user_id'))
+        $query = Sale::with(['cashier', 'voidedBy', 'items.batch.product', 'items.voidedBy'])
+            ->whereBetween('sale_datetime', $period->range());
+
+        return $this->applyFilters($query, $filters)->orderBy('sale_datetime')->orderBy('sale_id')->get();
+    }
+
+    /**
+     * Subtotal of each day of the period, for the date headings on Sales Records (period longer than one day).
+     * Uses the same filters as the table, so the heading matches the rows under it. PAID sales only.
+     * Returns ['2026-11-23' => ['paid_count' => 12, 'total' => 5400.00], ...]; a day without paid sales is missing.
+     */
+    public function daySubtotals(Period $period, array $filters = []): array
+    {
+        $query = Sale::where('sale_status', 'PAID')->whereBetween('sale_datetime', $period->range());
+
+        return $this->applyFilters($query, $filters)
+            ->selectRaw('DATE(sale_datetime) AS sale_day, COUNT(*) AS paid_count, SUM(total_amount) AS total')
+            ->groupByRaw('DATE(sale_datetime)')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->sale_day => [
+                'paid_count' => (int) $row->paid_count,
+                'total' => round((float) $row->total, 2),
+            ]])
+            ->all();
+    }
+
+    // The cashiers who made a sale in the period (for the Cashier filter), by username.
+    public function cashiersForPeriod(Period $period): Collection
+    {
+        return UserAccount::whereIn('user_id', Sale::whereBetween('sale_datetime', $period->range())->select('user_id'))
             ->orderBy('username')
             ->get(['user_id', 'username']);
     }
@@ -394,37 +401,56 @@ class SaleService
         return round($this->originalTotal($sale) - (float) $sale->total_amount, 2);
     }
 
-    // Excel export (Sales report): every sale from the start of $from to the end of $to, oldest first, NOT paginated.
-    // Voided (CANCELLED) sales are included; SalesExport shows them as "Voided" and leaves them out of the totals.
-    public function salesForRange(CarbonInterface $from, CarbonInterface $to): Collection
-    {
-        return Sale::with(['cashier', 'items.batch.product'])
-            ->whereBetween('sale_datetime', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
-            ->orderBy('sale_datetime')
-            ->orderBy('sale_id')
-            ->get();
-    }
-
-    // Daily summary for the WHOLE day (not only the page shown). CANCELLED (voided) sales are counted
-    // but never added to the money totals.
+    // Summary of ONE day (the Dashboard's "today" numbers). Same as summary() for that day.
     public function dailySummary(CarbonInterface $date): array
     {
-        $day = Sale::whereBetween('sale_datetime', $this->dayRange($date));
-        $paid = (clone $day)->where('sale_status', 'PAID');
+        return $this->summary($date, $date);
+    }
+
+    // Summary of the WHOLE days from $from to $to (not only the page shown), by sale day.
+    public function summary(CarbonInterface $from, CarbonInterface $to): array
+    {
+        return $this->summaryBetween($from->copy()->startOfDay(), $to->copy()->endOfDay());
+    }
+
+    // Summary of a Period (the Sales Records cards). Uses $period->range(), so the previous period of a period
+    // that includes today stops at the same time of day as now (Period::previous()).
+    public function periodSummary(Period $period): array
+    {
+        [$start, $end] = $period->range();
+
+        return $this->summaryBetween($start, $end);
+    }
+
+    // Summary of the sales made from $start to $end (exact moments), by sale time.
+    // CANCELLED (voided) sales are counted but never added to the money totals.
+    private function summaryBetween(CarbonInterface $start, CarbonInterface $end): array
+    {
+        $sales = Sale::whereBetween('sale_datetime', [$start, $end]);
+        $paid = (clone $sales)->where('sale_status', 'PAID');
 
         return [
             'paid_count' => (clone $paid)->count(),
-            'cancelled_count' => (clone $day)->where('sale_status', 'CANCELLED')->count(),
+            'cancelled_count' => (clone $sales)->where('sale_status', 'CANCELLED')->count(),
             'total_sales' => round((float) (clone $paid)->sum('total_amount'), 2),
             // Money taken off by near-expiry and Senior/PWD discounts: subtotal (full price) minus total paid.
             'total_discount' => round((float) (clone $paid)->sum(DB::raw('subtotal - total_amount')), 2),
-            // Money given back for voided ITEMS of this day's sales (whole-sale voids are the "Cancelled" count).
-            'refunded' => round((float) (clone $day)
+            // Money given back for voided ITEMS of these sales (whole-sale voids are the "Cancelled" count).
+            'refunded' => round((float) (clone $sales)
                 ->whereHas('items', fn ($q) => $q->where('item_status', 'VOIDED'))
                 ->with('items')
                 ->get()
                 ->sum(fn (Sale $sale) => $this->itemRefund($sale)), 2),
         ];
+    }
+
+    // Money given back when ONE item was voided: the line amount minus the Senior/PWD discount that line had,
+    // the same amount the sale total went down by in voidItem() / recalculate(). Needs $item->sale and batch.product.
+    public function itemVoidRefund(SaleItem $item): float
+    {
+        $senior = $item->sale->hasSeniorDiscount() ? $this->discounts->seniorAmountFor(collect([$item])) : 0.0;
+
+        return round((float) $item->line_amount - $senior, 2);
     }
 
     /**
@@ -449,11 +475,7 @@ class SaleService
             ->where('item_status', 'VOIDED')
             ->whereBetween('voided_at', $day)
             ->get();
-        $itemRefund = $voidedItems->sum(function (SaleItem $item) {
-            $senior = $item->sale->hasSeniorDiscount() ? $this->discounts->seniorAmountFor(collect([$item])) : 0.0;
-
-            return (float) $item->line_amount - $senior;
-        });
+        $itemRefund = $voidedItems->sum(fn (SaleItem $item) => $this->itemVoidRefund($item));
 
         $refund = $voidedSales->sum(fn (Sale $sale) => (float) $sale->total_amount) + $itemRefund;
 
@@ -474,6 +496,43 @@ class SaleService
             // The 5 newest sales (paid or voided), each links to its receipt.
             'latest' => Sale::with('cashier')->orderByDesc('sale_datetime')->orderByDesc('sale_id')->limit(5)->get(),
         ];
+    }
+
+    /**
+     * The filter bar of Sales Records (all optional, empty = All). Used by the table, the day subtotals and the PDF.
+     *   q        receipt number: "S-0012", "s12" or "12" -> sale_id 12
+     *   status   PAID, CANCELLED or VOIDED_ITEMS (a sale with at least one voided item)
+     *   discount SENIOR, PWD, NEAR_EXPIRY (an item with a near-expiry %) or NONE (no discount at all)
+     *   cashier  user_id of the cashier who made the sale
+     */
+    private function applyFilters(Builder $query, array $filters): Builder
+    {
+        if (! empty($filters['q'])) {
+            // Keep only the digits: "S-0012" -> 12. No digits at all -> nothing matches.
+            $id = (int) preg_replace('/\D/', '', $filters['q']);
+            $query->where('sale_id', $id);
+        }
+
+        match ($filters['status'] ?? null) {
+            'PAID' => $query->where('sale_status', 'PAID'),
+            'CANCELLED' => $query->where('sale_status', 'CANCELLED'),
+            'VOIDED_ITEMS' => $query->whereHas('items', fn ($q) => $q->where('item_status', 'VOIDED')),
+            default => null,
+        };
+
+        match ($filters['discount'] ?? null) {
+            'SENIOR', 'PWD' => $query->where('discount_type', $filters['discount']),
+            'NEAR_EXPIRY' => $query->whereHas('items', fn ($q) => $q->where('discount_percent', '>', 0)),
+            'NONE' => $query->where('discount_type', 'NONE')
+                ->whereDoesntHave('items', fn ($q) => $q->where('discount_percent', '>', 0)),
+            default => null,
+        };
+
+        if (! empty($filters['cashier'])) {
+            $query->where('user_id', (int) $filters['cashier']);
+        }
+
+        return $query;
     }
 
     // 00:00:00 to 23:59:59 of that day (app timezone Asia/Manila, the same time sale_datetime and voided_at are saved in).

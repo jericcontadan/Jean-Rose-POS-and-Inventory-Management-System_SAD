@@ -33,7 +33,7 @@ The rubric grades Functionality and Testing (30%): core use cases work, test log
 | T17 | Delete product that has sales | Refused with message |
 | T18 | Audit Log is read-only | No edit or delete route |
 | T19 | Password reset (Gmail) | Mail sent once, link works once, expires |
-| T20 | Excel export | File downloads with correct rows (owner only) |
+| T20 | PDF reports (`PdfReportsTest`, `PeriodTest`, `ComparisonTest`) | Owner downloads all 6 PDFs (file name, `%PDF`, print/copy only); one EXPORT audit row each; cashier 403, guest to login, unknown report 404; totals count PAID and SOLD only (voids listed, not counted); Void Report by void day; periods and "previous period" rules; bad dates refused |
 | T21 | Daily alert email | Sent only when un-emailed alerts exist, to owners; `emailed_at` set; second run sends nothing |
 | T23 | Alert tracking | Low stock creates one open `alert_notification` row; no duplicate on repeat; restock to OKAY sets `resolved_at` |
 | T24 | Brevo email API (`BrevoMailTest`) | 201 sends by Brevo only (messageId logged); 401, 500, timeout fall back to Gmail SMTP; request has URL, `api-key` header, JSON body; reset and daily alert use it; both failing keeps the same reset message and `emailed_at` empty |

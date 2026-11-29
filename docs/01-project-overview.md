@@ -8,7 +8,7 @@ Client: the shop owner. Team: BSIS-3C Team 4. Phase 4 (systems implementation), 
 ## Users and roles (confirmed)
 | Role | Can do |
 |---|---|
-| OWNER | Manages the store, does not sell (Team 4's DFD): Dashboard, Sales Records, void a recorded sale, Inventory (products, batches, stock, prices), Excel import/export, Audit Log, alerts, password recovery |
+| OWNER | Manages the store, does not sell (Team 4's DFD): Dashboard, Sales Records, void a recorded sale, Inventory (products, batches, stock, prices), PDF reports, Audit Log, alerts, password recovery |
 | CASHIER | POS only: take orders, apply the automatic near-expiry discount, take cash payment, print receipt, see alerts, log out |
 There are only two fixed account types. No role or permission management screen (Form A: RBAC is out of scope).
 Accounts are created by the owner or by a developer script. There is NO public sign-up page.
@@ -40,7 +40,7 @@ interface, role-based access control.
   Sales Records, Audit Log.
 - **Extras (if time allows, in this order):** automatic near-expiry discount (rule is small, do it with the POS),
   Alerts + daily Gmail email, Void a Sale, Update Stock and Price, Add or Edit Product, Forgot and Reset Password
-  (Gmail link first, SMS code last), Excel export.
+  (Gmail link first, SMS code last), PDF reports (they replaced the Excel export so reports cannot be edited).
 - **Planned (future work):** Excel import, Access Denied and Session Expired custom pages (server 403 is enough meanwhile),
   SMS reset code through Semaphore.
 
