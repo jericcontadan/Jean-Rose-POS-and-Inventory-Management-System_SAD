@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 // Reports page and PDF downloads (screen 11, FR-06/FR-08). OWNER only (route group can:owner, the cashier gets 403).
@@ -26,13 +27,17 @@ class ReportController extends Controller
     }
 
     // GET /reports?period=week : the period buttons and one card per report, each with a Download PDF button.
+    // Optional ?report=voids highlights that report's card (the Dashboard "Voided today" card links here).
     public function index(Request $request): View
     {
-        $input = $request->validate(Period::rules($request->all()), Period::messages());
+        $input = $request->validate(Period::rules($request->all()) + [
+            'report' => ['nullable', Rule::in(array_keys(ReportService::TITLES))],
+        ], Period::messages());
 
         return view('reports.index', [
             'period' => Period::fromInput($input),
             'titles' => ReportService::TITLES,
+            'selected' => $input['report'] ?? null,
         ]);
     }
 

@@ -168,7 +168,8 @@ class PayNowTest extends TestCase
             ->assertOk()
             ->assertSee('SALES RECEIPT')
             ->assertSee($sale->receiptNumber())
-            ->assertSee($sale->sale_datetime->format('m/d/Y H:i'))
+            ->assertSee($sale->sale_datetime->format('m/d/Y h:i A')) // 12-hour time with AM/PM
+            ->assertDontSee($sale->sale_datetime->format('m/d/Y H:i').'<', false)
             ->assertSee($this->cashier->username)
             ->assertSee('Test Serum (-10%)')
             ->assertSee('1 x 120.00')

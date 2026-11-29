@@ -24,7 +24,7 @@ class SaleService
 {
     // The values of the Status and Discount filters on Sales Records (also allowed on the Sales Records PDF).
     public const STATUS_FILTERS = ['PAID', 'CANCELLED', 'VOIDED_ITEMS'];
-    public const DISCOUNT_FILTERS = ['SENIOR', 'PWD', 'NEAR_EXPIRY', 'NONE'];
+    public const DISCOUNT_FILTERS = ['SENIOR', 'PWD', 'SENIOR_PWD', 'NEAR_EXPIRY', 'NONE'];
 
     public function __construct(
         private BatchPickerService $picker,
@@ -462,25 +462,6 @@ class SaleService
     public function dashboard(CarbonInterface $today): array
     {
         $day = $this->dayRange($today);
-        $todaySales = Sale::whereBetween('sale_datetime', $day);
-
-        // Whole sales voided today (any sale day). Their refund is the sale total at the time of the void:
-        // items voided earlier were already taken off the total, and a sale cancelled because its last item
-        // was voided has a total of 0 (that refund is counted with the item below).
-        $voidedSales = Sale::where('sale_status', 'CANCELLED')->whereBetween('voided_at', $day)->get();
-
-        // Single items voided today (any sale day). Refund = the line amount minus the Senior/PWD discount
-        // that line had: the same amount the sale total went down by in voidItem() / recalculate().
-        $voidedItems = SaleItem::with(['sale', 'batch.product'])
-            ->where('item_status', 'VOIDED')
-            ->whereBetween('voided_at', $day)
-            ->get();
-        $itemRefund = $voidedItems->sum(fn (SaleItem $item) => $this->itemVoidRefund($item));
-
-        $refund = $voidedSales->sum(fn (Sale $sale) => (float) $sale->total_amount) + $itemRefund;
-
-        // Senior Citizen / PWD discounts given on today's PAID sales.
-        $senior = (clone $todaySales)->where('sale_status', 'PAID')->whereIn('discount_type', ['SENIOR', 'PWD']);
 
         return [
             // Exactly the Sales Records summary for today, so both pages always show the same numbers.
@@ -488,13 +469,43 @@ class SaleService
             'month_total' => round((float) Sale::where('sale_status', 'PAID')
                 ->whereBetween('sale_datetime', [$today->copy()->startOfMonth(), $day[1]])
                 ->sum('total_amount'), 2),
+            // The 5 newest sales (paid or voided), each links to its receipt.
+            'latest' => Sale::with('cashier')->orderByDesc('sale_datetime')->orderByDesc('sale_id')->limit(5)->get(),
+        ] + $this->voidsAndDiscounts($day);
+    }
+
+    /**
+     * The "Voided" and "Senior / PWD" numbers of the Dashboard for [$start, $end]: today on the Dashboard, and
+     * yesterday up to the same time of day for its "vs yesterday" line (Period::previous()->range()).
+     * Voids count by the moment of the VOID (voided_at), whatever day the sale was made.
+     * Senior/PWD counts PAID sales made in the range (sale_datetime).
+     */
+    public function voidsAndDiscounts(array $range): array
+    {
+        // Whole sales voided in the range (any sale day). Their refund is the sale total at the time of the void:
+        // items voided earlier were already taken off the total, and a sale cancelled because its last item
+        // was voided has a total of 0 (that refund is counted with the item below).
+        $voidedSales = Sale::where('sale_status', 'CANCELLED')->whereBetween('voided_at', $range)->get();
+
+        // Single items voided in the range (any sale day). Refund = the line amount minus the Senior/PWD discount
+        // that line had: the same amount the sale total went down by in voidItem() / recalculate().
+        $voidedItems = SaleItem::with(['sale', 'batch.product'])
+            ->where('item_status', 'VOIDED')
+            ->whereBetween('voided_at', $range)
+            ->get();
+        $itemRefund = $voidedItems->sum(fn (SaleItem $item) => $this->itemVoidRefund($item));
+
+        $refund = $voidedSales->sum(fn (Sale $sale) => (float) $sale->total_amount) + $itemRefund;
+
+        // Senior Citizen / PWD discounts given on the PAID sales made in the range.
+        $senior = Sale::whereBetween('sale_datetime', $range)->where('sale_status', 'PAID')->whereIn('discount_type', ['SENIOR', 'PWD']);
+
+        return [
             'voided_sales' => $voidedSales->count(),
             'voided_items' => $voidedItems->count(),
             'refund_total' => round($refund, 2),
             'senior_count' => (clone $senior)->count(),
             'senior_amount' => round((float) (clone $senior)->sum('discount_amount'), 2),
-            // The 5 newest sales (paid or voided), each links to its receipt.
-            'latest' => Sale::with('cashier')->orderByDesc('sale_datetime')->orderByDesc('sale_id')->limit(5)->get(),
         ];
     }
 
@@ -502,7 +513,7 @@ class SaleService
      * The filter bar of Sales Records (all optional, empty = All). Used by the table, the day subtotals and the PDF.
      *   q        receipt number: "S-0012", "s12" or "12" -> sale_id 12
      *   status   PAID, CANCELLED or VOIDED_ITEMS (a sale with at least one voided item)
-     *   discount SENIOR, PWD, NEAR_EXPIRY (an item with a near-expiry %) or NONE (no discount at all)
+     *   discount SENIOR, PWD, SENIOR_PWD (either one), NEAR_EXPIRY (an item with a near-expiry %) or NONE (no discount at all)
      *   cashier  user_id of the cashier who made the sale
      */
     private function applyFilters(Builder $query, array $filters): Builder
@@ -522,6 +533,7 @@ class SaleService
 
         match ($filters['discount'] ?? null) {
             'SENIOR', 'PWD' => $query->where('discount_type', $filters['discount']),
+            'SENIOR_PWD' => $query->whereIn('discount_type', ['SENIOR', 'PWD']), // both (the Dashboard card links here)
             'NEAR_EXPIRY' => $query->whereHas('items', fn ($q) => $q->where('discount_percent', '>', 0)),
             'NONE' => $query->where('discount_type', 'NONE')
                 ->whereDoesntHave('items', fn ($q) => $q->where('discount_percent', '>', 0)),
