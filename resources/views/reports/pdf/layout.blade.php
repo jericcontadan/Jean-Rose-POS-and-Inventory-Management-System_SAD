@@ -38,6 +38,10 @@
                           padding: 4pt 5pt; border-bottom: 1pt solid #F5B5D6; }
         table.report td { padding: 3.5pt 5pt; border-bottom: 0.5pt solid #FBD3E8; vertical-align: top; }
         table.report tr { page-break-inside: avoid; }
+        /* Accounting look: thin light-grey column lines and a light border around each table
+           (the row lines stay pink, the header row stays shaded) */
+        table.report { border: 0.75pt solid #C8C8C8; }
+        table.report th, table.report td { border-left: 0.75pt solid #D9D9D9; border-right: 0.75pt solid #D9D9D9; }
 
         /* Page breaks (dompdf):
            - .keep: a small table is never split; if it does not fit, the whole table goes to the next page.
@@ -60,6 +64,8 @@
 
         /* Day heading row (Sales Records) */
         tr.day td { background: #FFF0F7; color: #8A0F55; font-weight: bold; border-top: 1pt solid #F5B5D6; border-bottom: 1pt solid #F5B5D6; }
+        tr.day td + td { border-left: 0; }   /* the day and its subtotal read as one band: no column line between them */
+        tr.day td:first-child { border-right: 0; }
 
         /* Voided sale or item: grey, listed but NOT in the totals */
         tr.voided td { color: #8C7A85; }

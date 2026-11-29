@@ -155,7 +155,7 @@ The site always comes back online, even when a step fails, and a failed step mar
 | Secrets | Kept only in the server's `.env` file and in GitHub secrets; never in the code. The Brevo key is limited to transactional email. |
 | Server access | SSH with keys only, no password logins. The server's GitHub key is read-only. |
 | Database | Localhost only; the application user cannot drop or alter tables. |
-| Audit trail | `audit_log` records logins, sales, voids, inventory updates, Excel exports and password resets; `inventory_history` records every stock change. The audit log cannot be edited or deleted in the application. |
+| Audit trail | `audit_log` records logins, sales, voids, inventory updates, PDF report downloads and password resets; `inventory_history` records every stock change. The audit log cannot be edited or deleted in the application. |
 
 ## 10. Monitoring and backup
 
@@ -178,7 +178,7 @@ The site always comes back online, even when a step fails, and a failed step mar
 | Database | MySQL 8.0 |
 | Back end | Laravel 13 on PHP 8.3, Composer, Nginx 1.24, PHP-FPM |
 | Front end | Blade templates, Bootstrap 5 from a CDN, a small amount of plain JavaScript, Google Fonts; no npm build step |
-| Other software | Laravel Excel (`maatwebsite/excel`), Brevo API, Gmail SMTP, Certbot, GitHub and GitHub Actions, Jira, Postman, MySQL Workbench |
+| Other software | Laravel DomPDF (`barryvdh/laravel-dompdf`) for the PDF reports, Brevo API, Gmail SMTP, Certbot, GitHub and GitHub Actions, Jira, Postman, MySQL Workbench |
 | Network | A stable internet connection at the shop; during an outage, sales are written on paper and encoded afterward |
 
 ## 12. Estimated monthly cost
@@ -203,7 +203,7 @@ The cost is covered by the Azure free-trial credit for now. Before handover, the
 | 3 | Sale and receipt | Sale saved with receipt, cash and change | Pass |
 | 4 | Near-expiry discount | 10 percent discount applied automatically | Pass |
 | 5 | Void a sale | Sale marked VOIDED, stock returned | Pass |
-| 6 | Excel export | File downloads; voided sale not counted | Pass |
+| 6 | PDF reports | PDF downloads; voided sale not counted | Re-check after the next deploy |
 | 7 | Cashier login | Only the POS; owner pages blocked | Pass |
 | 8 | Audit log | Logins, sales, void, exports and password reset recorded | Pass |
 | 9 | Password reset email | Delivered through Brevo with an HTTPS link | Pass |

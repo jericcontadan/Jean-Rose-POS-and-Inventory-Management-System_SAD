@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\AuditLogController;
 use App\Models\AuditLog;
 use App\Models\UserAccount;
+use App\Services\ReportService;
+use App\Support\Period;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -218,7 +220,8 @@ class AuditLogTest extends TestCase
 
         $this->get('/audit-log?from=2030-01-16')
             ->assertOk()
-            ->assertSeeInOrder(['LOGIN', 'SALES', '<td class="text-nowrap">-</td>', 'Signed in'], false);
+            // The module of a LOGIN row is shown as "Account" (the stored value is still SALES).
+            ->assertSeeInOrder(['LOGIN</span>', '<td>Account</td>', '<td class="text-nowrap">-</td>', 'Signed in'], false);
     }
 
     public function test_more_than_50_rows_are_paginated_and_links_keep_the_filters(): void
@@ -273,10 +276,39 @@ class AuditLogTest extends TestCase
             ->assertSee('href="'.e($url).'"', false)
             ->assertSee('>Download PDF</a>', false)
             ->assertDontSee('id="exportCard"', false)        // the Export card moved to the Reports page
-            ->assertDontSee('Export to Excel');
+            ->assertDontSee('Excel');
 
-        // The Excel export route is gone; the PDF download is a GET (it changes nothing but the audit row).
+        // The old export route is gone; the PDF download is a GET (it changes nothing but the audit row).
         $this->assertFalse(Route::has('exports.download'));
         $this->assertTrue(Route::has('reports.download'));
+    }
+
+    // ---------- how rows are shown (page and PDF) ----------
+
+    public function test_time_is_12_hour_and_login_rows_show_account_as_module(): void
+    {
+        $login = $this->row($this->owner, '2030-01-25 22:04:00', 'LOGIN', null, 'R-LOGIN-ROW');
+        $this->row($this->owner, '2030-01-25 09:15:00', 'SALE', 'R-SALE-ROW');
+
+        // Page: 12-hour time with AM/PM; LOGIN shows "Account", other rows keep their module.
+        $this->get('/audit-log?from=2030-01-25&to=2030-01-25')
+            ->assertOk()
+            ->assertSee('01/25/2030 10:04 PM')
+            ->assertSee('01/25/2030 09:15 AM')
+            ->assertDontSee('01/25/2030 22:04')
+            ->assertSeeInOrder(['LOGIN</span>', '<td>Account</td>', 'R-LOGIN-ROW'], false)
+            ->assertSeeInOrder(['SALE</span>', '<td>SALES</td>', 'R-SALE-ROW'], false);
+
+        // PDF data: the same time format and module text.
+        $rows = app(ReportService::class)
+            ->auditLog(Period::fromInput(['period' => 'custom', 'from' => '2030-01-25', 'to' => '2030-01-25']))['rows']
+            ->keyBy('details');
+        $this->assertSame(['date' => '01/25/2030 10:04 PM', 'module' => 'Account'],
+            array_intersect_key($rows['R-LOGIN-ROW'], ['date' => 1, 'module' => 1]));
+        $this->assertSame(['date' => '01/25/2030 09:15 AM', 'module' => 'SALES'],
+            array_intersect_key($rows['test'], ['date' => 1, 'module' => 1]));
+
+        // Display only: the stored module is unchanged.
+        $this->assertSame('SALES', $login->fresh()->module);
     }
 }

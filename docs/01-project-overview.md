@@ -28,7 +28,7 @@ FR-08 Audit sales transaction | FR-09 Track audit log.
 - Product information accuracy.
 - Discount products for near expiration date.
 - Maintain a stable product list and pricing structure.
-- Excel integration.
+- PDF reports (changed from Excel per adviser's revision, November 2026).
 
 ## Confirmed OUT of scope (do not build)
 Mobile application for customers, hardware procurement and installation, online shopping and online
@@ -40,8 +40,8 @@ interface, role-based access control.
   Sales Records, Audit Log.
 - **Extras (if time allows, in this order):** automatic near-expiry discount (rule is small, do it with the POS),
   Alerts + daily Gmail email, Void a Sale, Update Stock and Price, Add or Edit Product, Forgot and Reset Password
-  (Gmail link first, SMS code last), PDF reports (they replaced the Excel export so reports cannot be edited).
-- **Planned (future work):** Excel import, Access Denied and Session Expired custom pages (server 403 is enough meanwhile),
+  (Gmail link first, SMS code last), PDF reports (so reports cannot be edited).
+- **Planned (future work):** Access Denied and Session Expired custom pages (server 403 is enough meanwhile),
   SMS reset code through Semaphore.
 
 ## External services

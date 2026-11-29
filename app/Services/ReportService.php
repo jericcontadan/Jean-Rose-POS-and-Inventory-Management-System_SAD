@@ -271,7 +271,7 @@ class ReportService
             'date' => $row->created_at->format('m/d/Y h:i A'),
             'user' => $row->user?->username ?? '-',
             'action' => $row->action_type,
-            'module' => $row->module,
+            'module' => $row->moduleLabel(), // "Account" for LOGIN / LOGOUT rows (display only)
             'reference' => filled($row->transaction_reference) ? $row->transaction_reference : '-',
             'details' => filled($row->details) ? $row->details : '-',
         ]);

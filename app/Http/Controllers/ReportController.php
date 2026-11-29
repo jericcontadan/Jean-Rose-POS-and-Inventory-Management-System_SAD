@@ -15,7 +15,7 @@ use Illuminate\View\View;
 
 // Reports page and PDF downloads (screen 11, FR-06/FR-08). OWNER only (route group can:owner, the cashier gets 403).
 // Thin controller: the numbers come from ReportService, the PDF from PdfService, the audit row from AuditService.
-// PDFs replace the old Excel export, so a report cannot be edited after it is downloaded.
+// Reports are PDF, so a report cannot be edited after it is downloaded.
 class ReportController extends Controller
 {
     public function __construct(

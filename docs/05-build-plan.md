@@ -17,7 +17,7 @@ Never run migrate. Never touch `.env`.
 
 ## Extras (in this order)
 7 Void a Sale | 8 Alerts + daily Gmail email | 9 Update Stock and Price | 10 Add or Edit Product |
-11 Forgot and Reset Password (Gmail first) | 12 Excel export | 13 Excel import | 14 Custom 403 and session expired pages.
+11 Forgot and Reset Password (Gmail first) | 12 PDF reports | 13 Custom 403 and session expired pages.
 Do not start an extra until Release 1 passes its tests and is deployed once.
 
 ## Definition of done for every task
