@@ -10,9 +10,9 @@ use App\Services\SaleService;
 use App\Support\Period;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 use Throwable;
 
 // Sales Records (screen 7, FR-08), Void a Sale (screen 8, FR-08/FR-09) and Void one item. OWNER only (route group can:owner).
@@ -29,7 +29,8 @@ class SalesRecordController extends Controller
     // GET /sales?period=week&void=5 : the sales of the period grouped by receipt (and by day), plus the summary cards.
     // Period: ?period=today|yesterday|week|month or ?period=custom&from=&to= (the old ?date=2026-11-12 = one day).
     // With ?void=<sale id> the void card for that sale opens on the right (only for a PAID sale).
-    public function index(Request $request): View
+    // Live search asks for sales._live (only the parts that change), see Controller::pageOrLive().
+    public function index(Request $request): Response
     {
         $filters = $request->validate(Period::rules($request->all()) + [
             'void' => ['nullable', 'integer', 'min:1'],
@@ -55,7 +56,7 @@ class SalesRecordController extends Controller
             fn ($value) => $value !== null && $value !== '',
         );
 
-        return view('sales.index', [
+        return $this->pageOrLive($request, 'sales.index', 'sales._live', [
             'period' => $period,
             'filters' => $active,
             // period + filters: the query string the Void / Void item / Cancel / Download PDF links start from

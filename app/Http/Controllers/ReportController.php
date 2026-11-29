@@ -55,7 +55,7 @@ class ReportController extends Controller
             'summary' => [$this->reports->salesSummary($period), 'portrait'],
             'discounts' => [$this->reports->seniorPwd($period), 'portrait'],
             'voids' => [$this->reports->voids($period), 'landscape'],
-            'inventory' => [$this->reports->inventory(), 'portrait'],
+            'inventory' => [$this->reports->inventory((string) $request->validated('q')), 'portrait'],
             'audit' => [$this->reports->auditLog(
                 $period,
                 $request->validated('user') ? (int) $request->validated('user') : null,

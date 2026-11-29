@@ -4,19 +4,26 @@
     Custom range opens From / To dates (tap, no hover) with a Show button. GET only: nothing is saved.
     Needs: $period (App\Support\Period), $route (route name of the page).
     Optional: $keep (other query values to keep when the period changes, for example the Sales Records filters).
+    Optional: $live = true (Sales Records): live search (public/js/live-search.js) takes over. A period button or a change
+    of the dates shows the result without reloading the page, and the pills are swapped (data-live-region) so the right
+    one is pink. data-period-from / -to tell the script the dates of the period to put in the date boxes.
 --}}
 @php
     $keep = $keep ?? [];
+    $live = $live ?? false;
     $presets = ['today' => 'Today', 'yesterday' => 'Yesterday', 'week' => 'This week', 'month' => 'This month'];
     $customActive = $period->matches('custom');
     $customOpen = $customActive || $errors->hasAny(['from', 'to']);
 @endphp
 <div class="jr-period">
-    <nav class="jr-period-pills" aria-label="Period">
+    <nav class="jr-period-pills" aria-label="Period"
+         @if ($live) id="periodPills" data-live-region
+             data-period-from="{{ $period->from->format('Y-m-d') }}" data-period-to="{{ $period->to->format('Y-m-d') }}" @endif>
         @foreach ($presets as $key => $text)
             @php($active = $period->matches($key))
             <a href="{{ route($route, ['period' => $key] + $keep) }}"
                class="jr-period-pill {{ $active ? 'active' : '' }}"
+               @if ($live) data-live-link @endif
                @if ($active) aria-current="true" @endif>{{ $text }}</a>
         @endforeach
         <button type="button" class="jr-period-pill {{ $customActive ? 'active' : '' }}"
@@ -25,7 +32,7 @@
     </nav>
 
     <div class="collapse {{ $customOpen ? 'show' : '' }}" id="periodCustom">
-        <form method="GET" action="{{ route($route) }}" class="jr-period-custom">
+        <form method="GET" action="{{ route($route) }}" class="jr-period-custom" @if ($live) data-live-period autocomplete="off" @endif>
             <input type="hidden" name="period" value="custom">
             @foreach ($keep as $name => $value)
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}">
@@ -43,7 +50,7 @@
                        class="form-control @error('to') is-invalid @enderror"
                        value="{{ old('to', $period->to->format('Y-m-d')) }}">
             </div>
-            <button type="submit" class="btn btn-primary btn-pill">Show</button>
+            <button type="submit" class="btn btn-primary btn-pill" @if ($live) data-live-submit @endif>Show</button>
         </form>
     </div>
 </div>

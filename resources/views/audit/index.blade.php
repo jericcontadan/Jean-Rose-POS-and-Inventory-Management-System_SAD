@@ -1,6 +1,8 @@
 {{--
     Audit Log (screen 13), OWNER only. Mockup: docs/design/09-audit-log-export.png.
-    Filters (Date From/To, User, Action, Apply) and the table, newest first, 50 per page.
+    Filters (Date From/To, User, Action) and the table, newest first, 50 per page.
+    Live search (public/js/live-search.js): changing a date or a list shows the result right away, without reloading the
+    page; only the table, the page links and the Download PDF link are replaced. Without JavaScript, Apply does the same.
     Download PDF: the Audit log PDF with the same dates and filters (ReportController). The other PDF reports are on the
     Reports page (the old Export card of the mockup moved there).
     READ ONLY: no edit or delete buttons. All data comes from AuditLogController / AuditService; this view only shows it.
@@ -9,18 +11,6 @@
 
 @section('title', 'Audit Log')
 
-@php
-    // Badge colour for each action (classes in public/css/jeanrose.css, section 11).
-    $badgeClass = [
-        'LOGIN' => 'jr-audit-login',
-        'SALE' => 'jr-audit-sale',
-        'VOID' => 'jr-audit-void',
-        'INVENTORY_UPDATE' => 'jr-audit-inventory',
-        'EXPORT' => 'jr-audit-action-export',
-        'PASSWORD_RESET' => 'jr-audit-action-reset',
-    ];
-@endphp
-
 @section('content')
     <div class="jr-audit">
         <h1 class="jr-page-title">Audit Log</h1>
@@ -28,8 +18,8 @@
         <div class="jr-audit-layout">
             {{-- ========== Left: filters and table ========== --}}
             <section class="jr-audit-main" aria-label="Audit records">
-                {{-- GET form: Apply reloads the page with the filters. Nothing is saved. --}}
-                <form method="GET" action="{{ route('audit.index') }}" class="jr-audit-filters">
+                {{-- GET form: nothing is saved. data-live-form: live search (Apply is hidden when JavaScript runs). --}}
+                <form method="GET" action="{{ route('audit.index') }}" class="jr-audit-filters" id="auditFilters" data-live-form autocomplete="off">
                     <fieldset class="jr-audit-field">
                         <legend class="jr-audit-label">Date</legend>
                         <div class="jr-audit-dates">
@@ -65,18 +55,16 @@
                         </select>
                     </div>
 
-                    <button type="submit" class="btn btn-primary btn-pill">Apply</button>
+                    <button type="submit" class="btn btn-primary btn-pill" data-live-submit>Apply</button>
 
-                    {{-- The Audit log PDF of the dates, user and action shown (owner only, checked on the server). --}}
-                    <a href="{{ route('reports.download', array_filter([
-                            'report' => 'audit',
-                            'period' => 'custom',
-                            'from' => $from->format('Y-m-d'),
-                            'to' => $to->format('Y-m-d'),
-                            'user' => $userId,
-                            'action' => $action,
-                        ])) }}" class="btn btn-outline-primary btn-pill" id="auditPdf">Download PDF</a>
+                    @include('audit._pdf-link')
+
+                    {{-- Small spinner while live search waits for the server --}}
+                    @include('partials.live-loading')
                 </form>
+
+                {{-- Live search: a refused filter (for example To before From) is shown here. --}}
+                <div class="alert alert-danger mb-0" role="alert" data-live-error hidden></div>
 
                 @if ($errors->any())
                     <div class="alert alert-danger mb-0" role="alert">
@@ -91,44 +79,7 @@
                     <div class="alert alert-danger mb-0" role="alert">{{ $errors->getBag('pdf')->first() }}</div>
                 @endif
 
-                <div class="jr-audit-table-wrap">
-                    <table class="table jr-audit-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Date / Time</th>
-                                <th scope="col">User</th>
-                                <th scope="col">Action</th>
-                                <th scope="col">Module</th>
-                                <th scope="col">Reference</th>
-                                <th scope="col">Details</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($rows as $row)
-                                <tr>
-                                    {{-- 12-hour time with AM/PM, like Sales Records (11/29/2026 10:04 PM) --}}
-                                    <td class="text-nowrap">{{ $row->created_at->format('m/d/Y h:i A') }}</td>
-                                    <td>{{ $row->user?->username ?? '-' }}</td>
-                                    <td><span class="jr-audit-badge {{ $badgeClass[$row->action_type] ?? '' }}">{{ $row->action_type }}</span></td>
-                                    {{-- "Account" for LOGIN / LOGOUT rows; the stored module is not changed --}}
-                                    <td>{{ $row->moduleLabel() }}</td>
-                                    {{-- "-" when there is no reference (for example LOGIN rows) --}}
-                                    <td class="text-nowrap">{{ filled($row->transaction_reference) ? $row->transaction_reference : '-' }}</td>
-                                    <td>{{ filled($row->details) ? $row->details : '-' }}</td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="6" class="jr-empty">No audit records for these filters.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-
-                {{-- Page links only appear when there are more than 50 rows --}}
-                @if ($rows->hasPages())
-                    <div class="jr-audit-pages">{{ $rows->links() }}</div>
-                @endif
+                @include('audit._results')
 
                 <p class="jr-audit-note mb-0">Read-only list. Newest records first.</p>
             </section>
@@ -136,3 +87,8 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    {{-- Live search: shared by Sales Records, Inventory and Audit Log --}}
+    <script src="{{ asset('js/live-search.js') }}"></script>
+@endpush

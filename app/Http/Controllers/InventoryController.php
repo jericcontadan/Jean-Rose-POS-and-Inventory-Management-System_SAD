@@ -11,7 +11,7 @@ use App\Services\InventoryService;
 use App\Services\StockStatusService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 use Throwable;
 
@@ -26,23 +26,25 @@ class InventoryController extends Controller
     ) {
     }
 
-    // GET /inventory?q=serum : summary cards + one table row per batch.
-    public function index(Request $request): View
+    // GET /inventory?q=serum : summary cards + one table row per batch that matches the search.
+    // Live search asks for inventory._live (only the parts that change), see Controller::pageOrLive().
+    public function index(Request $request): Response
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
         ]);
         $search = trim($filters['q'] ?? '');
 
-        $rows = $this->inventory->batchRows();
+        $allRows = $this->inventory->batchRows();
 
-        // Like the POS: rows that do not match are sent hidden, so typing or Clear can show them again
-        // without reloading the page.
-        $rows = $rows->map(fn (array $row) => $row + ['matches' => $this->matchesSearch($row, $search)]);
+        // Only the rows that match are sent (same rule as the Inventory PDF: InventoryService::matchesSearch).
+        $rows = $allRows->filter(fn (array $row) => $this->inventory->matchesSearch($search, [
+            $row['product_name'], $row['product_number'], $row['batch_number'], $row['supplier'],
+        ]))->values();
 
-        return view('inventory.index', [
+        return $this->pageOrLive($request, 'inventory.index', 'inventory._live', [
             'rows' => $rows,
-            'summary' => $this->inventory->summary($rows), // always the whole inventory, not only the search result
+            'summary' => $this->inventory->summary($allRows), // always the whole inventory, not only the search result
             'search' => $search,
         ]);
     }
@@ -122,14 +124,5 @@ class InventoryController extends Controller
         }
 
         return redirect()->route('inventory.index')->with('success', $text.'.');
-    }
-
-    // Same rule as the JavaScript in inventory/index.blade.php: product name, product number,
-    // batch number or supplier contains the search text (case ignored). Empty search matches everything.
-    private function matchesSearch(array $row, string $search): bool
-    {
-        $text = implode(' ', [$row['product_name'], $row['product_number'], $row['batch_number'], $row['supplier'] ?? '']);
-
-        return $search === '' || Str::contains($text, $search, ignoreCase: true);
     }
 }
