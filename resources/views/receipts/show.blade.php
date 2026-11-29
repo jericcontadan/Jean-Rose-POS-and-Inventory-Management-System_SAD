@@ -19,14 +19,15 @@
                     <span class="jr-receipt-void-stamp">VOIDED</span>
                     <span>Reason: {{ $sale->void_reason }}</span>
                     @if ($sale->voided_at)
-                        <span>Voided {{ $sale->voided_at->format('m/d/Y H:i') }}</span>
+                        <span>Voided {{ $sale->voided_at->format('m/d/Y h:i A') }}</span>
                     @endif
                 </div>
             @endif
 
             <div class="jr-receipt-block">
                 <div class="jr-receipt-row"><span>Receipt no.</span><span>{{ $sale->receiptNumber() }}</span></div>
-                <div class="jr-receipt-row"><span>Date</span><span>{{ $sale->sale_datetime->format('m/d/Y H:i') }}</span></div>
+                {{-- 12-hour time with AM/PM, like Sales Records and the Audit Log (11/28/2026 11:31 PM) --}}
+                <div class="jr-receipt-row"><span>Date</span><span>{{ $sale->sale_datetime->format('m/d/Y h:i A') }}</span></div>
                 <div class="jr-receipt-row"><span>Cashier</span><span>{{ $sale->cashier->username }}</span></div>
             </div>
 
@@ -51,7 +52,9 @@
                 @if ($sale->hasSeniorDiscount())
                     {{-- Senior Citizen / PWD: never on the same item as a near-expiry discount (the higher one was used). --}}
                     <div class="jr-receipt-row"><span>{{ $seniorLabel }} discount (ID {{ $sale->discount_id_number }})</span><span>{{ (float) $sale->discount_amount > 0 ? '-' : '' }}{{ number_format($sale->discount_amount, 2) }}</span></div>
-                    <div class="jr-receipt-row"><span>Customer</span><span>{{ $sale->discount_customer_name }}</span></div>
+                    {{-- The name on the ID ("Senior name" or "PWD name"), then a line for the customer to sign. --}}
+                    <div class="jr-receipt-row"><span>{{ $sale->discount_type === 'PWD' ? 'PWD' : 'Senior' }} name</span><span>{{ $sale->discount_customer_name }}</span></div>
+                    <div class="jr-receipt-sign">Signature: ________________</div>
                 @endif
                 @if ($refunded === null)
                     <div class="jr-receipt-row jr-receipt-total"><span>TOTAL</span><span>{{ number_format($sale->total_amount, 2) }}</span></div>

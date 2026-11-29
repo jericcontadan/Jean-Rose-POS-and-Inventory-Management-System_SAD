@@ -108,6 +108,11 @@ This is display only: the stored module stays as written above.
 - Comparison colours on the Sales Records cards: Total sales and Paid transactions up = green, down = red;
   Cancelled and Refunded down = green, up = red; Discounts given always grey. Previous 0 and now more than 0 = "New";
   both 0 = "—"; no change = "0%" in grey.
+- Dashboard top cards use the same comparison (App\Support\Comparison, Period::previous()): Today's sales "vs yesterday"
+  (same time of day), This month "vs last month" (same days), Voided today on the money refunded (down = green),
+  Senior/PWD today always grey. Links: Today's sales -> Sales Records (Today); This month -> Sales Records (This month);
+  Voided today -> Reports with "Today" and the Void Report selected (`/reports?period=today&report=voids`; that report also
+  counts by the day of the void); Senior/PWD today -> Sales Records (Today + Discount "Senior and PWD").
 - Sales Records with more than one day: a date heading per day with that day's paid count and subtotal (PAID only).
   The End-of-day summary (Close Sales) only shows when one day is selected.
 
@@ -135,4 +140,4 @@ This is display only: the stored module stays as written above.
   stays with its table, a TOTAL row (or a day's last sale) never starts a page alone. Inventory shows "AS OF <date time>" instead of "PERIOD".
 
 ## Money and dates
-Money is DECIMAL with 2 decimals, shown with the peso sign. Timezone `Asia/Manila`. Date shown as `m/d/Y`.
+Money is DECIMAL with 2 decimals, shown with the peso sign. Timezone `Asia/Manila`. Date shown as `m/d/Y`; date and time as `m/d/Y h:i A` (12-hour with AM/PM, e.g. on the receipt).

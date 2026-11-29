@@ -369,4 +369,15 @@ class PdfReportsTest extends TestCase
         // The header has a Reports tab (owner only).
         $response->assertSee('href="'.url('/reports').'"', false);
     }
+
+    public function test_reports_page_can_highlight_one_report(): void
+    {
+        // No ?report: no card is highlighted. An unknown report is refused.
+        $this->actingAs($this->owner)->get('/reports')->assertOk()->assertDontSee('is-selected');
+        $this->get('/reports?report=payroll')->assertSessionHasErrors('report');
+
+        $this->get('/reports?period=today&report=voids')->assertOk()
+            ->assertSee('class="jr-report-card is-selected" id="report-voids" aria-current="true"', false)
+            ->assertDontSee('class="jr-report-card is-selected" id="report-sales"', false);
+    }
 }

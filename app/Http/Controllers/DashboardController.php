@@ -28,9 +28,18 @@ class DashboardController extends Controller
             $alertCounts[$type] = isset($groups[$type]) ? $groups[$type]->count() : 0;
         }
 
+        // The numbers the top cards compare with, the same way as the Sales Records cards (Period::previous()):
+        // yesterday up to the same time of day, and last month up to the same day and time.
+        $yesterday = Period::fromInput(['period' => 'today'])->previous();
+        $lastMonth = Period::fromInput(['period' => 'month'])->previous();
+
         return view('dashboard.index', [
             'today' => Carbon::today(), // Asia/Manila (config/app.php)
             'dashboard' => $sales->dashboard(Carbon::today()),
+            'previous' => [
+                'today_total' => $sales->periodSummary($yesterday)['total_sales'],
+                'month_total' => $sales->periodSummary($lastMonth)['total_sales'],
+            ] + $sales->voidsAndDiscounts($yesterday->range()),
             'alertCounts' => $alertCounts,
             // Reorder soon and Slow movers from the last 30 days (read only, InventoryService::insights).
             'insights' => $inventory->insights(Carbon::today()),

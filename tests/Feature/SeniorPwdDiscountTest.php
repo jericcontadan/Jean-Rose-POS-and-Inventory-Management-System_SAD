@@ -112,7 +112,10 @@ class SeniorPwdDiscountTest extends TestCase
 
         // Receipt line.
         $this->get(route('receipts.show', $sale))->assertOk()
-            ->assertSeeInOrder(['Subtotal', '450.00', 'Senior Citizen discount (ID 12345)', '-90.00', 'Customer', 'Juan Cruz', 'TOTAL', '360.00'])
+            ->assertSeeInOrder(['Subtotal', '450.00', 'Senior Citizen discount (ID 12345)', '-90.00',
+                'Senior name', 'Juan Cruz', 'Signature: ________________', 'TOTAL', '360.00'])
+            ->assertDontSee('<span>Customer</span>', false) // renamed to "Senior name"
+            ->assertDontSee('PWD name')
             ->assertDontSee('Near-expiry discount'); // 0.00 near-expiry: the line is hidden
 
         // Audit SALE row names the discount.
@@ -147,7 +150,9 @@ class SeniorPwdDiscountTest extends TestCase
         $this->pay('500', $this->senior('PWD'))->assertRedirect();
         $sale = $this->lastSale();
         $this->assertSame(['PWD', '30.00', '120.00'], [$sale->discount_type, $sale->discount_amount, $sale->total_amount]);
-        $this->get(route('receipts.show', $sale))->assertSee('PWD discount (ID 12345)');
+        $this->get(route('receipts.show', $sale))
+            ->assertSeeInOrder(['PWD discount (ID 12345)', 'PWD name', 'Juan Cruz', 'Signature: ________________', 'TOTAL'])
+            ->assertDontSee('Senior name');
     }
 
     public function test_no_stacking_with_near_expiry(): void
@@ -196,7 +201,8 @@ class SeniorPwdDiscountTest extends TestCase
         $this->assertSame('558.00', $sale->total_amount);
         $this->assertSame('0.00', $sale->discount_amount);
         $this->assertSame(['NONE', null, null], [$sale->discount_type, $sale->discount_id_number, $sale->discount_customer_name]);
-        $this->get(route('receipts.show', $sale))->assertOk()->assertDontSee('Senior Citizen discount');
+        $this->get(route('receipts.show', $sale))->assertOk()->assertDontSee('Senior Citizen discount')
+            ->assertDontSee('Signature:'); // no Senior/PWD discount: no name and no signature line
     }
 
     public function test_category_not_in_the_list_gets_no_senior_discount(): void

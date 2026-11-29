@@ -31,6 +31,9 @@ the POS, cart and Pay Now routes return 403 for the owner (only the cashier sell
 **Dashboard (15):** owner home page. Today's sales total and number of paid sales, this month's total, voided sales and voided items today (by void day)
 with the refund total, Senior/PWD discounts today, open alerts by type (links to Alerts), and the 5 latest sales (links to receipts).
 Same rules as Sales Records: money counts PAID sales and SOLD items only; a sale belongs to the day it was made.
+The 4 top cards show the Sales Records comparison line and open Sales Records (or, for Voided today, Reports with the
+Void Report selected) with the matching period and filter (rules in `04-business-rules.md`). Reports accepts `?report=<key>`
+to highlight one report card. Sales Records' Discount filter also has "Senior and PWD" (both).
 Under the alerts, an "Insights" box (read only): Reorder soon and Slow movers (at most 5 lines each) and Top sellers this month (top 3), every line links to that
 product in Inventory, plus "View all in Inventory". Rules in `04-business-rules.md` ("Dashboard insights").
 Exception: "Voided today (any sale day)" (voided sales, voided items, refund total) counts by the day of the void (`voided_at`, Asia/Manila),

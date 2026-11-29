@@ -380,7 +380,7 @@ class ReportService
     {
         $names = [
             'status' => ['PAID' => 'Paid', 'CANCELLED' => 'Cancelled', 'VOIDED_ITEMS' => 'With voided items'],
-            'discount' => ['SENIOR' => 'Senior', 'PWD' => 'PWD', 'NEAR_EXPIRY' => 'Near-expiry', 'NONE' => 'None'],
+            'discount' => ['SENIOR' => 'Senior', 'PWD' => 'PWD', 'SENIOR_PWD' => 'Senior and PWD', 'NEAR_EXPIRY' => 'Near-expiry', 'NONE' => 'None'],
         ];
 
         return implode(' · ', array_filter([

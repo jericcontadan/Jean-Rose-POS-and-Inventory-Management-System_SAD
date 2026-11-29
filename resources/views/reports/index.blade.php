@@ -27,8 +27,8 @@
             <div class="jr-sales-day" id="reportsPeriod">{{ $period->label() }}</div>
         </div>
 
-        {{-- Today / Yesterday / This week / This month / Custom range --}}
-        @include('partials.period-picker', ['route' => 'reports.index'])
+        {{-- Today / Yesterday / This week / This month / Custom range (a highlighted report stays highlighted) --}}
+        @include('partials.period-picker', ['route' => 'reports.index', 'keep' => array_filter(['report' => $selected])])
 
         @if ($errors->any())
             <div class="alert alert-danger mb-0" role="alert">{{ $errors->first() }}</div>
@@ -41,7 +41,11 @@
 
         <section class="jr-report-cards" aria-label="PDF reports">
             @foreach ($titles as $key => $title)
-                <article class="jr-report-card" id="report-{{ $key }}">
+                {{-- ?report=voids (from the Dashboard): that card has a pink border and a "Selected" tag. --}}
+                <article class="jr-report-card {{ $selected === $key ? 'is-selected' : '' }}" id="report-{{ $key }}"{!! $selected === $key ? ' aria-current="true"' : '' !!}>
+                    @if ($selected === $key)
+                        <span class="jr-report-selected">Selected</span>
+                    @endif
                     <h2 class="jr-report-title">{{ $title }}</h2>
                     <p class="jr-report-text">{{ $descriptions[$key] }}</p>
                     {{-- The Inventory list is today's stock: it does not use the period. --}}

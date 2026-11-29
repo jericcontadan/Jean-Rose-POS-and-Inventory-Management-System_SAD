@@ -372,6 +372,9 @@ class VoidTest extends TestCase
             ->assertOk()
             ->assertSee('jr-receipt-void-stamp', false)
             ->assertSee('VOIDED')
-            ->assertSee('Reason: wrong item entered');
+            ->assertSee('Reason: wrong item entered')
+            // Sale and void times in 12-hour format with AM/PM
+            ->assertSee($sale->sale_datetime->format('m/d/Y h:i A'))
+            ->assertSee('Voided '.$sale->fresh()->voided_at->format('m/d/Y h:i A'));
     }
 }

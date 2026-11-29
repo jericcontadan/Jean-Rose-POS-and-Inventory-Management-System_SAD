@@ -120,7 +120,7 @@
             <div class="jr-sales-filter">
                 <label for="filterDiscount" class="jr-sales-date-label">Discount</label>
                 <select id="filterDiscount" name="discount" class="form-select">
-                    @foreach (['' => 'All', 'SENIOR' => 'Senior', 'PWD' => 'PWD', 'NEAR_EXPIRY' => 'Near-expiry', 'NONE' => 'None'] as $value => $text)
+                    @foreach (['' => 'All', 'SENIOR' => 'Senior', 'PWD' => 'PWD', 'SENIOR_PWD' => 'Senior and PWD', 'NEAR_EXPIRY' => 'Near-expiry', 'NONE' => 'None'] as $value => $text)
                         <option value="{{ $value }}" @selected(($filters['discount'] ?? '') === $value)>{{ $text }}</option>
                     @endforeach
                 </select>
