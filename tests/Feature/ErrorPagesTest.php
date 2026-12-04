@@ -87,4 +87,39 @@ class ErrorPagesTest extends TestCase
             ->assertSee('Go to Dashboard')
             ->assertSee('href="'.route('dashboard').'"', false);
     }
+
+    // ---------- 404 and 500: branded pages (item 25) ----------
+
+    public function test_unknown_address_shows_the_branded_404_page(): void
+    {
+        $this->get('/this-page-does-not-exist')
+            ->assertNotFound()
+            ->assertSee('Page not found')
+            ->assertSee('Jean Rose')
+            ->assertSee('Go to Log in')
+            ->assertSee('href="'.route('login').'"', false);
+    }
+
+    public function test_owner_404_page_links_to_the_dashboard(): void
+    {
+        $this->actingAs($this->makeUser('OWNER'));
+
+        // A receipt number that does not exist (route model binding gives 404).
+        $this->get('/receipts/999999999')
+            ->assertNotFound()
+            ->assertSee('Page not found')
+            ->assertSee('Go to Dashboard');
+    }
+
+    public function test_server_error_shows_the_branded_500_page_without_details(): void
+    {
+        config(['app.debug' => false]); // like production: never show the real error
+        \Illuminate\Support\Facades\Route::middleware('web')->get('/_test/boom', fn () => throw new \RuntimeException('secret detail'));
+
+        $this->get('/_test/boom')
+            ->assertStatus(500)
+            ->assertSee('Something went wrong')
+            ->assertSee('Jean Rose')
+            ->assertDontSee('secret detail');
+    }
 }

@@ -57,7 +57,9 @@
 
             @if ($expired)
                 {{-- An expired batch cannot be restocked (InventoryService::restock refuses it too). --}}
-                <div class="alert alert-danger mb-0" role="alert">This batch has expired. Add a new batch instead.</div>
+                <div class="alert alert-danger mb-0" role="alert">
+                    This batch has expired. <a href="{{ route('products.batches.create', $inventory->batch->product_id) }}" class="alert-link">Add a new batch instead</a>.
+                </div>
             @else
                 <p class="jr-form-note">Saved as a RESTOCK in inventory history.</p>
             @endif

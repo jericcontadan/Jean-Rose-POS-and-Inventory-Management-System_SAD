@@ -1,5 +1,7 @@
 {{--
-    One product card. Needs: $product, $available, $status (from BatchPickerService::productStatus), $matches, $discountText.
+    One product card. Needs: $product, $available, $status (from BatchPickerService::productStatus), $matches, $discountText,
+    $nearPrice (near-expiry price of the next piece, or null; PosController::card()).
+    data-product-id: public/js/pos-cart.js swaps in a fresh copy of this card after a cart action (its stock badge).
     Only ONE badge per card, in rule order: Expired > Out of stock > Near expiry > Low. OKAY shows no badge.
     Expired and Out of stock cards are both "Unavailable" (no Add to order).
     data-search holds the lower-case name and product number for the live search; non-matching cards start hidden.
@@ -9,6 +11,7 @@
 @php($isOut = in_array($status, ['OUT OF STOCK', 'EXPIRED']))
 
 <article class="jr-product-card h-100 flex-column {{ $isOut ? 'is-out' : '' }}"
+         data-product-id="{{ $product->product_id }}"
          data-search="{{ mb_strtolower($product->product_name.' '.$product->product_number) }}"
          @unless ($matches) hidden @endunless>
     <div class="jr-product-img">
@@ -27,14 +30,22 @@
 
     <div class="jr-product-info">
         <span class="jr-product-name" title="{{ $product->product_name }}">{{ $product->product_name }}</span>
-        <span class="jr-product-price">₱{{ number_format($product->unit_price, 2) }}</span>
+        @if ($nearPrice !== null)
+            {{-- Near expiry: the discounted price, with the normal price crossed out --}}
+            <span class="jr-product-price">
+                ₱{{ number_format($nearPrice, 2) }}
+                <s class="jr-product-price-old" aria-label="Normal price">₱{{ number_format($product->unit_price, 2) }}</s>
+            </span>
+        @else
+            <span class="jr-product-price">₱{{ number_format($product->unit_price, 2) }}</span>
+        @endif
     </div>
 
     <div class="jr-product-action">
         @if ($isOut)
             <button type="button" class="btn jr-btn-unavailable" disabled>Unavailable</button>
         @else
-            <form method="POST" action="{{ route('pos.cart.add', $product) }}">
+            <form method="POST" action="{{ route('pos.cart.add', $product) }}" data-cart>
                 @csrf
                 <button type="submit" class="btn btn-primary w-100">Add to order</button>
             </form>

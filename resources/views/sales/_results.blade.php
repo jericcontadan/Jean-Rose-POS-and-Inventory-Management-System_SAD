@@ -132,9 +132,10 @@
                         @endif
                     </td>
                     <td class="text-end">
-                        <span class="jr-money jr-sales-total-cell">{{ $peso($sale->total_amount) }}</span>
-                        @if (! $voided && $voidedItems > 0)
-                            {{-- What was paid before the items were voided --}}
+                        {{-- Final total: ₱0.00 for every voided sale (whole-sale void and last-item void look the same). --}}
+                        <span class="jr-money jr-sales-total-cell">{{ $peso($final) }}</span>
+                        @if ($voided || $voidedItems > 0)
+                            {{-- What was paid before the void, struck through --}}
                             <span class="jr-sales-sub jr-sales-original"><s>{{ $peso($original) }}</s></span>
                         @endif
                     </td>
@@ -282,7 +283,7 @@
 
         <div class="jr-void-selected">
             <span class="jr-void-selected-label">SELECTED SALE</span>
-            <span class="fw-bold">{{ $voidSale->sale_datetime->format('m/d/Y H:i') }}</span>
+            <span class="fw-bold">{{ $voidSale->sale_datetime->format('m/d/Y h:i A') }}</span>
             <span>{{ $voidItems }}</span>
             <span class="jr-void-selected-total">Total {{ $peso($voidSale->total_amount) }}</span>
         </div>
@@ -321,7 +322,11 @@
             <span class="jr-void-selected-label">SELECTED ITEM</span>
             <span class="fw-bold">{{ $voidItem->displayName() }} x{{ $voidItem->quantity }}</span>
             <span>{{ $peso($voidItem->unit_price) }} each, discount {{ $percent($voidItem->discount_percent) }}</span>
-            <span class="jr-void-selected-total">Amount {{ $peso($voidItem->line_amount) }}</span>
+            {{-- The money really given back: the line amount minus its share of the Senior/PWD discount
+                 (SaleService::itemVoidRefund, the same amount the sale total goes down by). --}}
+            {{-- ", after the Senior discount" only when the sale had a Senior/PWD discount --}}
+            @php($afterDiscount = $voidItem->sale->hasSeniorDiscount() ? ', after the '.($voidItem->sale->discount_type === 'SENIOR' ? 'Senior' : 'PWD').' discount' : '')
+            <span class="jr-void-selected-total">Refund {{ $peso($salesService->itemVoidRefund($voidItem)) }}{{ $afterDiscount }}</span>
         </div>
 
         <div class="d-flex flex-column gap-2">

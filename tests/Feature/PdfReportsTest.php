@@ -122,7 +122,8 @@ class PdfReportsTest extends TestCase
         $this->assertEquals(600.00, $data['totals']['gross']);
         $this->assertEquals(40.00, $data['totals']['discount']);
         $this->assertEquals(560.00, $data['totals']['net']);
-        $this->assertEquals(100.00, $data['totals']['refunded_items']);
+        // Refunded = money given back ON Tuesday (by the day of the void): only the Toner item. C and F were voided Wednesday.
+        $this->assertEquals(['items' => 100.00, 'cancelled' => 0.00, 'total' => 100.00, 'item_count' => 1, 'sale_count' => 0], $data['refund']);
         // Discounts by type (PAID only: the voided PWD sale is not counted).
         $this->assertEquals(20.00, $data['discounts']['Senior']['amount']);
         $this->assertEquals(0.00, $data['discounts']['PWD']['amount']);
@@ -148,7 +149,7 @@ class PdfReportsTest extends TestCase
         $this->assertStringContainsString('<td class="num">-₱20.00</td>', $html);  // Discount: Senior
         $this->assertStringNotContainsString('-₱0.00', $html);
         // Refunded is an info line UNDER the total (already not counted), not a line above it.
-        $this->assertMatchesRegularExpression('/TOTAL SALES \(PAID ONLY\).*?<tr class="info"><td>Refunded \(already not counted\)<\/td><td class="num">₱100\.00/s', $html);
+        $this->assertMatchesRegularExpression('/TOTAL SALES \(PAID ONLY\).*?<tr class="info"><td>Refunded \(already not counted\)<br>items ₱100\.00 · cancelled ₱0\.00<\/td><td class="num">₱100\.00/s', $html);
         $this->assertStringNotContainsString('Refunded (voided items)', $html);
         // The Totals table is never split over two pages.
         $this->assertStringContainsString('<table class="report keep"', $html);
@@ -168,16 +169,23 @@ class PdfReportsTest extends TestCase
         $this->assertCount(1, $data['perDay']);
         $this->assertSame(4, $data['perDay'][0]['paid_count']);
         $this->assertEquals(40.00, $data['discounts']['Total']['amount']);
-        // Refunds of Tuesday's sales: the Toner item (100.00) and the two voided sales (300.00 + 80.00).
+        // Refunds given ON Tuesday (by the day of the void): only the Toner item. The two whole sales were voided Wednesday.
         $this->assertSame(1, $data['refunds']['item_count']);
         $this->assertEquals(100.00, $data['refunds']['item_amount']);
-        $this->assertSame(2, $data['refunds']['sale_count']);
-        $this->assertEquals(380.00, $data['refunds']['sale_amount']);
-        $this->assertEquals(480.00, $data['refunds']['total']);
+        $this->assertSame(0, $data['refunds']['sale_count']);
+        $this->assertEquals(0.00, $data['refunds']['sale_amount']);
+        $this->assertEquals(100.00, $data['refunds']['total']);
 
         $html = $this->html('summary', $data);
         $this->assertStringContainsString('Top 5 products', $html);
-        $this->assertStringContainsString('₱480.00', $html);
+        $this->assertStringContainsString('by the day of the void', $html);
+
+        // Wednesday (today): the two whole-sale voids, 300.00 + 80.00, even though the sales were made on Tuesday.
+        $today = app(ReportService::class)->salesSummary(Period::fromInput(['period' => 'today']))['refunds'];
+        $this->assertSame(2, $today['sale_count']);
+        $this->assertEquals(380.00, $today['sale_amount']);
+        $this->assertEquals(380.00, $today['total']);
+        $this->assertStringContainsString('₱380.00', $this->html('summary', app(ReportService::class)->salesSummary(Period::fromInput(['period' => 'today']))));
         // Discounts are negative amounts: the "Discounts given" box, the per-type rows and TOTAL DISCOUNTS.
         $this->assertStringContainsString('<div class="box-label">Discounts given</div><div class="box-value">-₱40.00</div>', $html);
         $this->assertMatchesRegularExpression('/TOTAL DISCOUNTS<\/td>\s*<td class="num">\d+<\/td>\s*<td class="num">-₱40\.00/', $html);

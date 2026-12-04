@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 // Checks the Update price form (PUT /products/{product}/price). OWNER only.
 // Only the new unit price is read from the browser.
@@ -20,6 +21,21 @@ class PriceRequest extends FormRequest
         return [
             'unit_price' => ['required', 'numeric', 'gt:0', 'decimal:0,2', 'max:9999999999.99'],
         ];
+    }
+
+    // The new price may not be lower than the product's cost price (saved on the product).
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            if ($validator->errors()->has('unit_price')) {
+                return;
+            }
+
+            $cost = (float) $this->route('product')->cost_price;
+            if (round((float) $this->input('unit_price') * 100) < round($cost * 100)) {
+                $validator->errors()->add('unit_price', ProductRequest::belowCostMessage($cost));
+            }
+        }];
     }
 
     public function messages(): array

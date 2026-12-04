@@ -75,13 +75,15 @@ class PasswordResetTest extends TestCase
             ->assertOk()->assertSee('Reset password');
     }
 
-    public function test_forgot_page_shows_gmail_selected_and_sms_disabled(): void
+    // Item 26: only Email (Gmail) is shown; the "SMS (coming soon)" option is hidden.
+    public function test_forgot_page_shows_gmail_selected_and_no_sms_option(): void
     {
         $html = $this->get(route('password.request'))->assertOk()->getContent();
 
         $this->assertMatchesRegularExpression('/<input id="by-email"[^>]*value="email"[^>]*checked/', $html);
-        $this->assertMatchesRegularExpression('/<input id="by-sms"[^>]*value="sms"[^>]*disabled/', $html);
-        $this->assertStringContainsString('SMS reset coming soon', $html);
+        $this->assertStringNotContainsString('by-sms', $html);
+        $this->assertStringNotContainsString('SMS', $html);
+        $this->assertStringNotContainsString('coming soon', $html);
     }
 
     public function test_gmail_choice_sends_the_link(): void
@@ -99,7 +101,7 @@ class PasswordResetTest extends TestCase
     {
         $user = $this->makeUser('OWNER');
 
-        // The SMS radio is disabled, but someone could still post by=sms by hand.
+        // There is no SMS option on the page, but someone could still post by=sms by hand.
         $this->from(route('password.request'))
             ->post(route('password.email'), ['email' => $user->email, 'by' => 'sms'])
             ->assertSessionHasErrors('by')

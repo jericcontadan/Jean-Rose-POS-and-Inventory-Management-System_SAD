@@ -62,6 +62,14 @@
         {{-- Right: the current unpaid order --}}
         @include('pos._order-panel')
     </div>
+
+    {{-- Outside the panel on purpose: pos-cart.js swaps the panel, these two boxes stay. --}}
+    @include('pos._payment-modal')
+    @include('pos._cancel-modal')
+
+    {{-- Small messages ("Serum added to the order.", "Only 3 Serum in stock.") from pos-cart.js. Fixed in a corner,
+         so they never push the product grid down. --}}
+    <div class="jr-toast-area" id="posToasts" aria-live="polite" aria-atomic="false"></div>
 @endsection
 
 @push('scripts')
@@ -71,7 +79,6 @@
     (function () {
         const input = document.getElementById('q');
         const clearBtn = document.getElementById('posSearchClear');
-        const cards = document.querySelectorAll('#posProductGrid .jr-product-card');
         const noProducts = document.getElementById('posNoProducts');
         const pills = document.querySelectorAll('.jr-cat-pill');
 
@@ -80,7 +87,8 @@
             let shown = 0;
 
             // Show a card when its name or product number contains the text (case ignored).
-            cards.forEach(function (card) {
+            // Looked up each time: pos-cart.js may have swapped in a fresh copy of a card.
+            document.querySelectorAll('#posProductGrid .jr-product-card').forEach(function (card) {
                 const match = text === '' || card.dataset.search.includes(text);
                 card.hidden = !match;
                 if (match) shown++;
@@ -111,4 +119,6 @@
         });
     })();
 </script>
+{{-- Add to order, +, −, × and Cancel order without a page reload --}}
+<script src="{{ asset('js/pos-cart.js') }}"></script>
 @endpush

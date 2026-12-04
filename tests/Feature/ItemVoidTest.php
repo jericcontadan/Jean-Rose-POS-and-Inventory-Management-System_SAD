@@ -215,7 +215,7 @@ class ItemVoidTest extends TestCase
 
         $this->get(route('sales.index', ['date' => $date, 'void_item' => $item->sale_item_id]))
             ->assertOk()
-            ->assertSeeInOrder(["Void item from {$sale->receiptNumber()}", 'SELECTED ITEM', 'Test Makeup x3', 'Amount ₱450.00', 'Confirm void item'])
+            ->assertSeeInOrder(["Void item from {$sale->receiptNumber()}", 'SELECTED ITEM', 'Test Makeup x3', 'Refund ₱450.00', 'Confirm void item'])
             // The form URL keeps the period, so the owner comes back to the same list after the void.
             ->assertSee('action="'.route('sales.items.void', ['item' => $item, 'date' => $date]).'"', false);
 
@@ -270,5 +270,38 @@ class ItemVoidTest extends TestCase
             ->assertOk()
             ->assertSee('jr-receipt-void-stamp', false)
             ->assertSeeInOrder(['NEW TOTAL', '0.00', 'Refunded (voided items)', '558.00']);
+    }
+
+    // Item 8: the void item card shows the money really given back, after the Senior/PWD discount.
+    public function test_void_item_card_shows_the_refund_after_the_senior_discount(): void
+    {
+        config(['pos.senior_pwd_discount_percent' => 20, 'pos.senior_pwd_category_ids' => []]);
+        $makeup = $this->makeProduct('Test Makeup', 150, [[300, 10, 2]]);
+        $toner = $this->makeProduct('Test Toner', 200, [[300, 10, 2]]);
+        $sale = app(SaleService::class)->pay($this->cashier, [$makeup->product_id => 1, $toner->product_id => 1], 100000,
+            ['type' => 'SENIOR', 'id_number' => '12345', 'customer_name' => 'Juan Cruz']);
+        $item = $this->itemOf($sale, $toner);
+
+        // Toner 200.00 minus its 20% Senior share (40.00) = 160.00 given back.
+        $this->get(route('sales.index', ['date' => $sale->sale_datetime->format('Y-m-d'), 'void_item' => $item->sale_item_id]))
+            ->assertOk()
+            ->assertSee('Refund ₱160.00, after the Senior discount')
+            ->assertDontSee('Amount ₱200.00');
+
+        // The same amount the sale total really goes down by.
+        $before = (float) $sale->fresh()->total_amount;
+        $this->voidItem($item)->assertSessionHas('success');
+        $this->assertEqualsWithDelta(160.00, $before - (float) $sale->fresh()->total_amount, 0.001);
+    }
+
+    public function test_void_item_card_without_senior_discount_has_no_discount_note(): void
+    {
+        [$sale, , $makeup] = $this->twoItemSale();
+        $item = $this->itemOf($sale, $makeup);
+
+        $this->get(route('sales.index', ['date' => $sale->sale_datetime->format('Y-m-d'), 'void_item' => $item->sale_item_id]))
+            ->assertSee('Refund ₱450.00')
+            ->assertDontSee('after the Senior discount')
+            ->assertDontSee('after the PWD discount');
     }
 }

@@ -67,7 +67,7 @@ class ProductTest extends TestCase
             'supplier_id' => $this->supplier->supplier_id,
             'cost_price' => '80.00',
             'unit_price' => '120.00',
-            'batch_number' => 'B-TONER-01',
+            'batch_number' => 'B-2027-06',
             'expiry_date' => Carbon::today()->addDays(200)->toDateString(),
             'quantity' => '10',
             'reorder_level' => '5',
@@ -90,7 +90,7 @@ class ProductTest extends TestCase
     private function batchForm(array $changes = []): array
     {
         return array_merge([
-            'batch_number' => 'B-NEW-02',
+            'batch_number' => 'B-2027-09',
             'expiry_date' => Carbon::today()->addDays(300)->toDateString(),
             'quantity' => '20',
             'reorder_level' => '5',
@@ -161,7 +161,7 @@ class ProductTest extends TestCase
         $this->assertSame('120.00', $product->unit_price);
 
         $batch = $product->batches()->firstOrFail();
-        $this->assertSame('B-TONER-01', $batch->batch_number);
+        $this->assertSame('B-2027-06', $batch->batch_number);
         $this->assertSame(10, $batch->quantity_in_batch);
         $this->assertSame($form['expiry_date'], $batch->expiry_date->toDateString());
         $this->assertSame(Carbon::today()->toDateString(), $batch->date_received->toDateString());
@@ -184,7 +184,7 @@ class ProductTest extends TestCase
         $this->assertSame('INVENTORY_UPDATE', $audit->action_type);
         $this->assertSame('INVENTORY', $audit->module);
         $this->assertSame('TST-P0007', $audit->transaction_reference);
-        $this->assertSame('Added product Toner TST-P0007, batch B-TONER-01, qty 10', $audit->details);
+        $this->assertSame('Added product Toner TST-P0007, batch B-2027-06, qty 10', $audit->details);
     }
 
     public function test_add_product_with_low_stock_gets_its_status_and_one_open_alert(): void
@@ -353,16 +353,16 @@ class ProductTest extends TestCase
 
     // ---------- Add new batch ----------
 
-    public function test_add_new_batch_inserts_batch_and_inventory_and_audit_row_and_no_history(): void
+    public function test_add_new_batch_inserts_batch_inventory_restock_history_and_audit_row(): void
     {
         $serum = $this->makeProduct('Serum', 120, [[300, 10, 2]]);
         $before = $this->counts();
 
         $this->post(route('products.batches.store', $serum), $this->batchForm())
             ->assertRedirect(route('products.edit', $serum))
-            ->assertSessionHas('success', 'Batch B-NEW-02 (20 pcs) was added to Serum.');
+            ->assertSessionHas('success', 'Batch B-2027-09 (20 pcs) was added to Serum.');
 
-        $batch = ProductBatch::where('product_id', $serum->product_id)->where('batch_number', 'B-NEW-02')->firstOrFail();
+        $batch = ProductBatch::where('product_id', $serum->product_id)->where('batch_number', 'B-2027-09')->firstOrFail();
         $this->assertSame(20, $batch->quantity_in_batch);
         $this->assertSame(20, $batch->inventory->quantity_on_hand);
         $this->assertSame('OKAY', $batch->inventory->stock_status);
@@ -371,8 +371,11 @@ class ProductTest extends TestCase
         $this->assertSame($before['product_batch'] + 1, $after['product_batch']);
         $this->assertSame($before['inventory'] + 1, $after['inventory']);
         $this->assertSame($before['audit_log'] + 1, $after['audit_log']);
-        $this->assertSame($before['inventory_history'], $after['inventory_history']);
-        $this->assertSame("Added batch B-NEW-02 to Serum {$serum->product_number}, qty 20", $this->lastAudit()->details);
+        // Item 1: the pieces that came in are one RESTOCK row (positive) in inventory history.
+        $this->assertSame($before['inventory_history'] + 1, $after['inventory_history']);
+        $history = InventoryHistory::where('batch_id', $batch->batch_id)->sole();
+        $this->assertSame(['RESTOCK', 20, $this->owner->user_id], [$history->transaction_type, $history->quantity_change, $history->user_id]);
+        $this->assertSame("Added batch B-2027-09 to Serum {$serum->product_number}, qty 20", $this->lastAudit()->details);
     }
 
     public function test_near_expiry_new_batch_gets_near_expiry_status_and_alert(): void
@@ -383,18 +386,19 @@ class ProductTest extends TestCase
             'expiry_date' => Carbon::today()->addDays(10)->toDateString(),
         ]));
 
-        $batch = ProductBatch::where('product_id', $serum->product_id)->where('batch_number', 'B-NEW-02')->firstOrFail();
+        $batch = ProductBatch::where('product_id', $serum->product_id)->where('batch_number', 'B-2027-09')->firstOrFail();
         $this->assertSame('NEAR EXPIRY', $batch->inventory->stock_status);
         $this->assertSame(1, AlertNotification::where('batch_id', $batch->batch_id)->whereNull('resolved_at')->count());
     }
 
     public function test_duplicate_batch_number_for_the_same_product_is_refused(): void
     {
-        $serum = $this->makeProduct('Serum', 120, [[300, 10, 2]]); // has batch B0
+        $serum = $this->makeProduct('Serum', 120, [[300, 10, 2]]);
+        $this->post(route('products.batches.store', $serum), $this->batchForm())->assertSessionHasNoErrors(); // B-2027-09
         $before = $this->counts();
 
         $this->from(route('products.edit', $serum))
-            ->post(route('products.batches.store', $serum), $this->batchForm(['batch_number' => 'B0']))
+            ->post(route('products.batches.store', $serum), $this->batchForm())
             ->assertRedirect(route('products.edit', $serum))
             ->assertSessionHasErrorsIn('batch', ['batch_number' => 'This batch number already exists for this product.']);
 
@@ -402,7 +406,7 @@ class ProductTest extends TestCase
 
         // The same batch number on ANOTHER product is fine.
         $toner = $this->makeProduct('Toner', 90, [[300, 10, 2]]);
-        $this->post(route('products.batches.store', $toner), $this->batchForm(['batch_number' => 'B1']))
+        $this->post(route('products.batches.store', $toner), $this->batchForm())
             ->assertSessionHasNoErrors();
     }
 
@@ -451,7 +455,7 @@ class ProductTest extends TestCase
         $imagePath = $product->image_path;
 
         $this->delete(route('inventory.destroy', $this->stockRow($product)))
-            ->assertSessionHas('success', 'Deleted batch B-TONER-01 of Toner TST-DEL (qty 10); product removed.');
+            ->assertSessionHas('success', 'Deleted batch B-2027-06 of Toner TST-DEL (qty 10); product removed.');
 
         $this->assertNull(Product::find($product->product_id));
         Storage::disk('public')->assertMissing(Str::after($imagePath, 'storage/'));
@@ -579,6 +583,10 @@ class ProductTest extends TestCase
             ->assertSee(route('products.edit', $serum), false)
             ->assertSee(route('inventory.destroy', $inventory), false)
             ->assertSee('data-confirm="Delete batch B0 of Serum? This cannot be undone."', false)
+            // Item 23: the pink confirm box, not the browser's grey confirm().
+            ->assertSee('id="deleteBatchModal"', false)
+            ->assertSee('Yes, delete')
+            ->assertDontSee('confirm(form.dataset.confirm)', false)
             ->assertDontSee('disabled>+ Add product', false)
             ->assertDontSee('Excel')   // the disabled Import Excel button was removed (reports are PDF)
             ->assertSee('href="'.e(route('reports.download', ['report' => 'inventory'])).'"', false) // Inventory list PDF
@@ -603,5 +611,71 @@ class ProductTest extends TestCase
             ->assertSee('B0')
             ->assertSee('Save changes')
             ->assertSee('Add batch');
+    }
+
+    // ---------- Item 3: selling price not below cost price ----------
+
+    public function test_add_and_edit_refuse_a_unit_price_lower_than_the_cost_price(): void
+    {
+        $before = $this->counts();
+
+        $this->post(route('products.store'), $this->form(['cost_price' => '80.00', 'unit_price' => '79.99']))
+            ->assertSessionHasErrors(['unit_price' => 'Selling price is lower than the cost price (₱80.00).']);
+        $this->assertSame($before, $this->counts());
+
+        // Equal to the cost price is allowed.
+        $this->post(route('products.store'), $this->form(['cost_price' => '80.00', 'unit_price' => '80.00']))
+            ->assertSessionHasNoErrors();
+
+        $serum = $this->makeProduct('Test Serum Cost', 120, [[300, 10, 2]]);
+        $this->put(route('products.update', $serum), $this->editForm($serum, ['cost_price' => '150.00']))
+            ->assertSessionHasErrors(['unit_price' => 'Selling price is lower than the cost price (₱150.00).']);
+        $this->assertSame('120.00', $serum->fresh()->unit_price);
+    }
+
+    public function test_update_price_refuses_a_price_lower_than_the_saved_cost_price(): void
+    {
+        $serum = $this->makeProduct('Test Serum Cost', 120, [[300, 10, 2]]);
+        $serum->update(['cost_price' => 95]);
+
+        $this->put(route('products.price.update', $serum), ['unit_price' => '90'])
+            ->assertSessionHasErrors(['unit_price' => 'Selling price is lower than the cost price (₱95.00).']);
+        $this->assertSame('120.00', $serum->fresh()->unit_price);
+
+        $this->put(route('products.price.update', $serum), ['unit_price' => '95'])->assertSessionHasNoErrors();
+        $this->assertSame('95.00', $serum->fresh()->unit_price);
+    }
+
+    // ---------- Item 4: product names are unique (case and extra spaces ignored) ----------
+
+    public function test_add_product_refuses_a_name_that_already_exists(): void
+    {
+        $this->makeProduct('Test Rose Serum Unique', 120, [[300, 10, 2]]);
+        $before = $this->counts();
+
+        foreach (['Test Rose Serum Unique', 'test rose serum unique', '  TEST   Rose  serum unique  '] as $name) {
+            $this->post(route('products.store'), $this->form(['product_name' => $name]))
+                ->assertSessionHasErrors(['product_name' => 'A product with this name already exists.']);
+        }
+        $this->assertSame($before, $this->counts());
+
+        // Extra spaces are removed before saving.
+        $this->post(route('products.store'), $this->form(['product_name' => '  Test   Rose Toner Unique ']))->assertSessionHasNoErrors();
+        $this->assertTrue(Product::where('product_name', 'Test Rose Toner Unique')->exists());
+    }
+
+    public function test_edit_refuses_another_products_name_but_keeps_its_own(): void
+    {
+        $this->makeProduct('Test Rose Serum Unique', 120, [[300, 10, 2]]);
+        $toner = $this->makeProduct('Test Toner Unique', 90, [[300, 10, 2]]);
+        $toner->update(['cost_price' => 50]);
+
+        $this->put(route('products.update', $toner), $this->editForm($toner, ['product_name' => 'TEST ROSE SERUM UNIQUE']))
+            ->assertSessionHasErrors(['product_name' => 'A product with this name already exists.']);
+        $this->assertSame('Test Toner Unique', $toner->fresh()->product_name);
+
+        // Its own name (in other letters) is fine.
+        $this->put(route('products.update', $toner), $this->editForm($toner, ['product_name' => 'test toner unique']))
+            ->assertSessionHasNoErrors();
     }
 }

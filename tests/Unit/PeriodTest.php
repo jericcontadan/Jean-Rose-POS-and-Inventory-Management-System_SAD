@@ -160,6 +160,24 @@ class PeriodTest extends TestCase
         $this->assertTrue(Period::fromInput(['period' => 'month'])->matches('month'));
     }
 
+    // Item 7: only the button that was tapped is pink, even when two buttons have the same days.
+    public function test_only_one_button_lights_up_on_the_1st_and_on_mondays(): void
+    {
+        $lit = fn (Period $period) => array_values(array_filter(
+            ['today', 'yesterday', 'week', 'month', 'custom'], fn ($key) => $period->matches($key)));
+
+        Carbon::setTestNow('2026-12-01 10:00:00'); // the 1st (a Tuesday): Today and This month are the same day
+        $this->assertSame(['today'], $lit(Period::fromInput(['period' => 'today'])));
+        $this->assertSame(['month'], $lit(Period::fromInput(['period' => 'month'])));
+        $this->assertSame(['today'], $lit(Period::fromInput([]))); // nothing chosen = Today
+
+        Carbon::setTestNow('2026-11-23 10:00:00'); // a Monday: Today and This week are the same day
+        $this->assertSame(['today'], $lit(Period::fromInput(['period' => 'today'])));
+        $this->assertSame(['week'], $lit(Period::fromInput(['period' => 'week'])));
+        // A custom range with exactly those days lights only ONE button (the first that matches).
+        $this->assertSame(['today'], $lit($this->custom('2026-11-23', '2026-11-23')));
+    }
+
     public function test_validation_rules(): void
     {
         Carbon::setTestNow('2026-11-25 10:00:00');

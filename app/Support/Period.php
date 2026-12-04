@@ -131,16 +131,32 @@ final class Period
         return (int) $this->from->diffInDays($this->to) + 1;
     }
 
-    // true when this period has the same days as the quick button $key (lights up the right button).
+    // true when the button $key should be pink. Only ONE button is ever pink (see activeKey()).
     public function matches(string $key): bool
     {
-        if ($key === 'custom') {
-            return ! collect(['today', 'yesterday', 'week', 'month'])->contains(fn ($preset) => $this->matches($preset));
+        return $this->activeKey() === $key;
+    }
+
+    // The button that lights up for this period:
+    //  - a quick button that was tapped: that button only. (On the 1st, Today and This month have the same days,
+    //    and on a Monday Today and This week do; without this rule both buttons would be pink.)
+    //  - a custom range or an old ?date= link: the first quick button with exactly the same days, else Custom range.
+    public function activeKey(): string
+    {
+        $presets = ['today', 'yesterday', 'week', 'month'];
+
+        if (in_array($this->key, $presets, true)) {
+            return $this->key;
         }
 
-        $preset = self::fromInput(['period' => $key]);
+        foreach ($presets as $preset) {
+            $days = self::fromInput(['period' => $preset]);
+            if ($this->from->equalTo($days->from) && $this->to->equalTo($days->to)) {
+                return $preset;
+            }
+        }
 
-        return $this->from->equalTo($preset->from) && $this->to->equalTo($preset->to);
+        return 'custom';
     }
 
     /**

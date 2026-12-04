@@ -86,6 +86,14 @@ class CartService
      * subtotal = sum(quantity * unit_price), total = sum(line_amount).
      * senior_total / senior_discount: what the total and the Senior/PWD discount WOULD be if the cashier chooses
      * Senior Citizen or PWD in the payment box (same rule as SaleService::pay(); shown only, never trusted on pay).
+     * senior_near_total: the near-expiry discount still given with Senior/PWD (the higher discount wins, never both,
+     * so a near-expiry discount that is REPLACED by Senior/PWD is not in it). Each discounts[] row has 'kept_amount'
+     * (its part of senior_near_total) and 'replaced' (true when Senior/PWD takes its place).
+     * Each line also has 'senior_line_total' (the row amount when Senior/PWD is picked: full price where Senior/PWD
+     * replaces the near-expiry discount) and 'senior_applies' (true when it does).
+     * So in both cases the order panel adds up:
+     *   None:       sum(line_total)        = subtotal - discount_total                        = total
+     *   Senior/PWD: sum(senior_line_total) = subtotal - senior_near_total;  that - senior_discount = senior_total
      */
     public function summary(): array
     {
@@ -118,6 +126,7 @@ class CartService
 
             $unitPrice = (float) $product->unit_price;
             $lineTotal = 0.0;
+            $lineSeniorTotal = 0.0; // this product's line amount if Senior/PWD is picked (before the Senior/PWD amount)
             $nearQuantity = 0;
             $percent = 0.0;
             $qualifies = $this->discounts->qualifies($product);
@@ -129,6 +138,7 @@ class CartService
                 // The same part priced as a Senior/PWD sale (higher discount wins, never both).
                 $seniorPrice = $this->discounts->pricePart($part['quantity'], $unitPrice, $partPercent, $qualifies);
                 $seniorLines += $seniorPrice['line_amount'];
+                $lineSeniorTotal += $seniorPrice['line_amount'];
                 $seniorDiscount += $seniorPrice['senior_amount'];
 
                 if ($partPercent > 0) {
@@ -139,12 +149,18 @@ class CartService
 
             $lineSubtotal = round($quantity * $unitPrice, 2);
             $lineTotal = round($lineTotal, 2);
+            $lineSeniorTotal = round($lineSeniorTotal, 2);
 
             if ($nearQuantity > 0) {
+                $amount = round($lineSubtotal - $lineTotal, 2);
+                $kept = round($lineSubtotal - $lineSeniorTotal, 2); // near-expiry amount still given with Senior/PWD
+
                 $discounts[] = [
                     'label' => $product->product_name.' '.$this->percentText($percent)
                         .($nearQuantity < $quantity ? " ({$nearQuantity} of {$quantity})" : ''),
-                    'amount' => round($lineSubtotal - $lineTotal, 2),
+                    'amount' => $amount,
+                    'kept_amount' => $kept,
+                    'replaced' => $kept < $amount,
                 ];
             }
 
@@ -154,6 +170,8 @@ class CartService
                 'available' => $available,
                 'unit_price' => $unitPrice,
                 'line_total' => $lineTotal,
+                'senior_line_total' => $lineSeniorTotal,
+                'senior_applies' => $lineSeniorTotal > $lineTotal, // Senior/PWD replaces this row's near-expiry discount
                 'near_expiry' => $nearQuantity > 0,
                 'discount_text' => $this->percentText($percent),
             ];
@@ -171,6 +189,8 @@ class CartService
             'discount_total' => round($subtotal - $total, 2),
             'total' => round($total, 2),
             'senior_discount' => round($seniorDiscount, 2),
+            'senior_near_total' => round($subtotal - round($seniorLines, 2), 2),
+            'senior_percent_text' => $this->percentText($this->discounts->rate()),
             'senior_total' => round(round($seniorLines, 2) - round($seniorDiscount, 2), 2),
         ];
     }

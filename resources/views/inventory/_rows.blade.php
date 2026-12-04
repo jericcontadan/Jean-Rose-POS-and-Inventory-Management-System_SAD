@@ -31,7 +31,7 @@
                         @endif
                     </td>
                     <td>
-                        {{-- Update stock (this batch), Update price and Edit (this product) open their own page.
+                        {{-- Update stock (this batch), Add batch, Update price and Edit (this product) open their own page.
                              The trash deletes this batch after a confirm; the server refuses it if the batch
                              has sales or history (InventoryService::deleteBatch). --}}
                         <div class="jr-inv-actions">
@@ -46,6 +46,10 @@
                                      Edit and the trash stay in the same place in every row. --}}
                                 <span class="btn btn-outline-primary jr-btn-row jr-btn-slot" aria-hidden="true">Remove stock</span>
                             @endif
+                            {{-- Add batch: a new delivery of this product with its own expiry date. Highlighted on EXPIRED rows
+                                 (an expired batch cannot be restocked: add a new batch instead). --}}
+                            <a href="{{ route('products.batches.create', $row['product_id']) }}"
+                               class="btn jr-btn-row {{ $row['expired'] ? 'btn-primary' : 'btn-outline-primary' }}">Add batch</a>
                             <a href="{{ route('products.price.edit', $row['product_id']) }}" class="btn btn-outline-primary jr-btn-row">Update price</a>
                             <a href="{{ route('products.edit', $row['product_id']) }}" class="btn btn-outline-primary jr-btn-row">Edit</a>
                             <form method="POST" action="{{ route('inventory.destroy', $row['inventory_id']) }}" class="m-0"

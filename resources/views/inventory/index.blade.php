@@ -52,19 +52,55 @@
 
         @include('inventory._rows')
     </div>
+
+    {{-- Pink confirm box for the trash (the same look as "Cancel this order?" on the POS). Tap to open, no hover.
+         The script below fills in the text of the row (its data-confirm) and sends that row's form on "Yes, delete". --}}
+    <div class="modal fade" id="deleteBatchModal" tabindex="-1" aria-labelledby="deleteBatchTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content jr-modal">
+                <div class="modal-header border-0">
+                    <h2 class="modal-title fs-4" id="deleteBatchTitle">Delete this batch?</h2>
+                </div>
+                <div class="modal-body" id="deleteBatchText"></div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Keep batch</button>
+                    <button type="button" class="btn btn-danger" id="deleteBatchYes">Yes, delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')
     {{-- Live search: shared by Sales Records, Inventory and Audit Log --}}
     <script src="{{ asset('js/live-search.js') }}"></script>
     <script>
-        // Trash: ask before deleting a batch (the text is in each form's data-confirm).
+        // Trash: ask in the pink confirm box before deleting a batch (the text is in each form's data-confirm).
         // Listened on the page, not on each form, so it also works on rows that live search put in.
-        document.addEventListener('submit', function (event) {
-            const form = event.target.closest('form[data-confirm]');
-            if (form && !confirm(form.dataset.confirm)) {
-                event.preventDefault();
-            }
-        });
+        (function () {
+            const modalEl = document.getElementById('deleteBatchModal');
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            const yes = document.getElementById('deleteBatchYes');
+            let pending = null; // the form waiting for "Yes, delete"
+
+            document.addEventListener('submit', function (event) {
+                const form = event.target.closest('form[data-confirm]');
+                if (!form) return;
+
+                event.preventDefault(); // not yet: ask first
+                pending = form;
+                document.getElementById('deleteBatchText').textContent = form.dataset.confirm;
+                yes.disabled = false;
+                modal.show();
+            });
+
+            yes.addEventListener('click', function () {
+                if (!pending) return;
+                yes.disabled = true;  // one tap only (the server also refuses a second delete)
+                pending.submit();     // form.submit() does not fire "submit" again, so the box does not reopen
+            });
+
+            modalEl.addEventListener('hidden.bs.modal', function () { pending = null; });
+        })();
     </script>
 @endpush

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
+use App\Models\UserAccount;
 use App\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -50,6 +52,7 @@ class AuthController extends Controller
 
         if (! Auth::attempt($credentials)) {
             RateLimiter::hit($key, self::LOCK_SECONDS);
+            $this->logFailedLogin($audit, (string) $request->input('username'), RateLimiter::tooManyAttempts($key, self::MAX_TRIES));
 
             return back()
                 ->withInput($request->only('username')) // never send the password back
@@ -65,6 +68,29 @@ class AuthController extends Controller
 
         // Owner -> Dashboard, cashier -> POS.
         return redirect()->route($user->homeRoute());
+    }
+
+    // A failed login goes to the audit log, with the username that was tried (NEVER the password).
+    // audit_log.user_id must point to an account, so only a username that EXISTS can be saved there
+    // (action LOGIN, like a normal login). A username that does not exist goes to the Laravel log file instead.
+    // $lockedNow: this was the 5th wrong try, so the account is now locked for LOCK_SECONDS.
+    // Tries refused DURING the lock are not saved again (they never reach this point).
+    private function logFailedLogin(AuditService $audit, string $username, bool $lockedNow): void
+    {
+        $account = UserAccount::where('username', $username)->first();
+
+        if ($account === null) {
+            Log::warning('Failed login for an unknown username', ['username' => Str::limit($username, 120)]);
+
+            return;
+        }
+
+        $details = $account->is_active ? 'Failed login (wrong password)' : 'Failed login (inactive account)';
+        if ($lockedNow) {
+            $details .= '. Locked out for '.self::LOCK_SECONDS.' seconds after '.self::MAX_TRIES.' failed tries';
+        }
+
+        $audit->log($account, 'LOGIN', 'SALES', null, $details);
     }
 
     // POST /logout: end the session and go back to the login page.

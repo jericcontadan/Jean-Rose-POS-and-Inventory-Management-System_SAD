@@ -191,13 +191,15 @@ class SaleService
                 $this->inventory->returnForVoid($stock->get($item->batch_id), (int) $item->quantity, $owner);
             }
 
-            // 5. Audit row. VoidRequest caps the reason at 247, so "Reason: " + reason always fits in details (255).
+            // 5. Audit row with the money given back: the sale total at the moment of the void (items voided earlier
+            //    were already taken off), for example "Refund 192.00. Reason: wrong item". Cut at 255 (details column);
+            //    the full reason is always on sale.void_reason.
             $this->audit->log(
                 $owner,
                 'VOID',
                 'SALES',
                 $sale->receiptNumber(),
-                'Reason: '.$reason,
+                Str::limit('Refund '.number_format((float) $sale->total_amount, 2, '.', '').'. Reason: '.$reason, 252),
                 $sale->sale_id,
             );
 
@@ -288,7 +290,7 @@ class SaleService
             return null;
         }
 
-        return SaleItem::with('sale')
+        return SaleItem::with(['sale', 'batch.product']) // batch.product: for the refund after a Senior/PWD discount
             ->where('item_status', 'SOLD')
             ->whereHas('sale', fn ($q) => $q->where('sale_status', 'PAID'))
             ->find($itemId);
@@ -320,7 +322,7 @@ class SaleService
             ->implode(', ');
     }
 
-    // The sales of the period (by sale_datetime), oldest first, 20 sales per page.
+    // The sales of the period (by sale_datetime), NEWEST first like the Dashboard, 20 sales per page.
     // Paginated by SALE, not by item row, so one receipt is never split over two pages.
     // Optional $filters: see applyFilters().
     public function salesForPeriod(Period $period, array $filters = [], int $perPage = 20): LengthAwarePaginator
@@ -329,8 +331,8 @@ class SaleService
             ->whereBetween('sale_datetime', $period->range());
 
         return $this->applyFilters($query, $filters)
-            ->orderBy('sale_datetime')
-            ->orderBy('sale_id')
+            ->orderByDesc('sale_datetime')
+            ->orderByDesc('sale_id')
             ->paginate($perPage)
             ->withQueryString(); // keep the period and the filters on the page links
     }
@@ -415,19 +417,24 @@ class SaleService
 
     // Summary of a Period (the Sales Records cards). Uses $period->range(), so the previous period of a period
     // that includes today stops at the same time of day as now (Period::previous()).
-    public function periodSummary(Period $period): array
+    // $filters: the Sales Records filter bar (see applyFilters()). With filters the cards show the filtered totals,
+    // the same numbers as the Sales Records PDF with those filters.
+    public function periodSummary(Period $period, array $filters = []): array
     {
         [$start, $end] = $period->range();
 
-        return $this->summaryBetween($start, $end);
+        return $this->summaryBetween($start, $end, $filters);
     }
 
     // Summary of the sales made from $start to $end (exact moments), by sale time.
     // CANCELLED (voided) sales are counted but never added to the money totals.
-    private function summaryBetween(CarbonInterface $start, CarbonInterface $end): array
+    // Refunded is different on purpose: money given back from $start to $end, by the moment of the VOID
+    // (refundsBetween()), the same number as the Dashboard and the PDFs.
+    private function summaryBetween(CarbonInterface $start, CarbonInterface $end, array $filters = []): array
     {
-        $sales = Sale::whereBetween('sale_datetime', [$start, $end]);
+        $sales = $this->applyFilters(Sale::whereBetween('sale_datetime', [$start, $end]), $filters);
         $paid = (clone $sales)->where('sale_status', 'PAID');
+        $refund = $this->refundsBetween([$start, $end], $filters);
 
         return [
             'paid_count' => (clone $paid)->count(),
@@ -435,12 +442,42 @@ class SaleService
             'total_sales' => round((float) (clone $paid)->sum('total_amount'), 2),
             // Money taken off by near-expiry and Senior/PWD discounts: subtotal (full price) minus total paid.
             'total_discount' => round((float) (clone $paid)->sum(DB::raw('subtotal - total_amount')), 2),
-            // Money given back for voided ITEMS of these sales (whole-sale voids are the "Cancelled" count).
-            'refunded' => round((float) (clone $sales)
-                ->whereHas('items', fn ($q) => $q->where('item_status', 'VOIDED'))
-                ->with('items')
-                ->get()
-                ->sum(fn (Sale $sale) => $this->itemRefund($sale)), 2),
+            // All money given back (voided items + cancelled sales). 'refund' has the breakdown for the screen.
+            'refunded' => $refund['total'],
+            'refund' => $refund,
+        ];
+    }
+
+    /**
+     * "Refunded" has ONE meaning everywhere (Dashboard, Sales Records cards, End-of-day summary, PDFs):
+     * all money given back from $range[0] to $range[1], counted by the moment of the VOID (voided_at),
+     * whatever day the sale was made.
+     *  - items:     single items voided (SaleService::itemVoidRefund: the line amount minus its Senior/PWD discount)
+     *  - cancelled: whole sales voided, their total at the moment of the void. Items voided earlier were already
+     *               taken off that total; a sale cancelled because its LAST item was voided has a total of 0
+     *               (that money is counted under items).
+     * $filters: the Sales Records filters, applied to the sale the void belongs to.
+     * Returns ['items' => 1030.00, 'cancelled' => 192.00, 'total' => 1222.00, 'item_count' => 3, 'sale_count' => 1].
+     */
+    public function refundsBetween(array $range, array $filters = []): array
+    {
+        $sales = $this->applyFilters(Sale::where('sale_status', 'CANCELLED')->whereBetween('voided_at', $range), $filters)->get();
+
+        $items = SaleItem::with(['sale', 'batch.product'])
+            ->where('item_status', 'VOIDED')
+            ->whereBetween('voided_at', $range)
+            ->whereHas('sale', fn ($query) => $this->applyFilters($query, $filters))
+            ->get();
+
+        $itemMoney = round($items->sum(fn (SaleItem $item) => $this->itemVoidRefund($item)), 2);
+        $saleMoney = round($sales->sum(fn (Sale $sale) => (float) $sale->total_amount), 2);
+
+        return [
+            'items' => $itemMoney,
+            'cancelled' => $saleMoney,
+            'total' => round($itemMoney + $saleMoney, 2),
+            'item_count' => $items->count(),
+            'sale_count' => $sales->count(),
         ];
     }
 
@@ -482,28 +519,17 @@ class SaleService
      */
     public function voidsAndDiscounts(array $range): array
     {
-        // Whole sales voided in the range (any sale day). Their refund is the sale total at the time of the void:
-        // items voided earlier were already taken off the total, and a sale cancelled because its last item
-        // was voided has a total of 0 (that refund is counted with the item below).
-        $voidedSales = Sale::where('sale_status', 'CANCELLED')->whereBetween('voided_at', $range)->get();
-
-        // Single items voided in the range (any sale day). Refund = the line amount minus the Senior/PWD discount
-        // that line had: the same amount the sale total went down by in voidItem() / recalculate().
-        $voidedItems = SaleItem::with(['sale', 'batch.product'])
-            ->where('item_status', 'VOIDED')
-            ->whereBetween('voided_at', $range)
-            ->get();
-        $itemRefund = $voidedItems->sum(fn (SaleItem $item) => $this->itemVoidRefund($item));
-
-        $refund = $voidedSales->sum(fn (Sale $sale) => (float) $sale->total_amount) + $itemRefund;
+        // Money given back in the range: the same calculation as the Sales Records cards and the PDFs.
+        $refund = $this->refundsBetween($range);
 
         // Senior Citizen / PWD discounts given on the PAID sales made in the range.
         $senior = Sale::whereBetween('sale_datetime', $range)->where('sale_status', 'PAID')->whereIn('discount_type', ['SENIOR', 'PWD']);
 
         return [
-            'voided_sales' => $voidedSales->count(),
-            'voided_items' => $voidedItems->count(),
-            'refund_total' => round($refund, 2),
+            'voided_sales' => $refund['sale_count'],
+            'voided_items' => $refund['item_count'],
+            'refund_total' => $refund['total'],
+            'refund' => $refund,
             'senior_count' => (clone $senior)->count(),
             'senior_amount' => round((float) (clone $senior)->sum('discount_amount'), 2),
         ];

@@ -254,4 +254,26 @@ class SeniorPwdDiscountTest extends TestCase
         $this->get(route('receipts.show', $sale))->assertOk()
             ->assertSeeInOrder(['Senior Citizen discount (ID 12345)', '-24.00', 'NEW TOTAL', '96.00', 'Refunded (voided items)', '360.00']);
     }
+
+    // Item 15: the ID number needs at least 4 characters, and only letters, numbers and dashes.
+    public function test_senior_pwd_id_number_must_be_4_or_more_letters_numbers_or_dashes(): void
+    {
+        $makeup = $this->makeProduct('Test Makeup', 150, [[300, 10, 2]]);
+        $this->addToCart($makeup, 1);
+        $base = ['discount_type' => 'SENIOR', 'discount_customer_name' => 'Ana Cruz'];
+
+        $this->pay('500', $base + ['discount_id_number' => '123'])
+            ->assertSessionHasErrors(['discount_id_number' => 'The ID number must have at least 4 characters.']);
+        foreach (['12 34', 'SC#1234', 'ID/2024', 'ñ1234'] as $bad) {
+            $this->pay('500', $base + ['discount_id_number' => $bad])
+                ->assertSessionHasErrors(['discount_id_number' => 'The ID number can only have letters, numbers and dashes.']);
+        }
+        $this->assertSame(0, Sale::where('user_id', $this->cashier->user_id)->count());
+
+        $this->pay('500', $base + ['discount_id_number' => 'SC-2024-0012'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('SC-2024-0012', Sale::where('user_id', $this->cashier->user_id)->sole()->discount_id_number);
+
+        // The input on the payment box says the same (the server checks it again).
+        $this->get('/pos')->assertSee('minlength="4"', false);
+    }
 }

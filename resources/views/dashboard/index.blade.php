@@ -64,7 +64,12 @@
                     <span id="dashVoidedSales">{{ $dashboard['voided_sales'] }}</span> {{ Str::plural('sale', $dashboard['voided_sales']) }}
                     · <span id="dashVoidedItems">{{ $dashboard['voided_items'] }}</span> {{ Str::plural('item', $dashboard['voided_items']) }}
                 </span>
-                <span class="jr-dash-note">Refunded <strong id="dashRefund">{{ $peso($dashboard['refund_total']) }}</strong></span>
+                {{-- Refunded = all money given back today (voided items + cancelled sales), the same number and the same
+                     breakdown as the Sales Records "Refunded" card for Today (SaleService::refundsBetween). --}}
+                <span class="jr-dash-note">
+                    Refunded <strong id="dashRefund">{{ $peso($dashboard['refund_total']) }}</strong>
+                    · @include('partials.refund-breakdown', ['refund' => $dashboard['refund']])
+                </span>
                 <span class="jr-sales-change {{ $vs['voided'][1] }}">{{ $vs['voided'][0] }}</span>
             </a>
             <a href="{{ route('sales.index', ['period' => 'today', 'discount' => 'SENIOR_PWD']) }}" class="jr-dash-card" id="dashCardSenior">

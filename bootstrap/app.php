@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\NoStoreForUsers;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // (Dashboard for the owner, POS for the cashier).
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo(fn (Request $request) => route($request->user()->homeRoute()));
+
+        // Every page of a logged-in user: Cache-Control no-store, so Back after Log out never shows a cached page.
+        $middleware->web(append: NoStoreForUsers::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
@@ -38,6 +42,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 $request->session()->regenerateToken();
 
                 return redirect()->route('login');
+            }
+
+            // The login form itself was old (another tab logged in or out, so its hidden token changed).
+            // Nothing expired for this person: show the login page again with the username kept.
+            // (The login page also refreshes its token by itself when the tab is opened again: auth/login.blade.php.)
+            if ($request->is('login') && ! Auth::check()) {
+                return redirect()->route('login')
+                    ->withInput($request->only('username')) // never the password
+                    ->with('error', 'Please enter your password again.');
             }
 
             // Still logged in (only the open page was old, for example a second tab): go back and try again.

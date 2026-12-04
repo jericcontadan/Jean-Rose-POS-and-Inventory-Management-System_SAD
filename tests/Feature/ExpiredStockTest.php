@@ -171,7 +171,9 @@ class ExpiredStockTest extends TestCase
 
         $html = $this->actingAs($this->owner)->get(route('inventory.stock.edit', $row))
             ->assertOk()
-            ->assertSee('This batch has expired. Add a new batch instead.')
+            ->assertSee('This batch has expired.')
+            // Item 1: "Add a new batch instead" is a link to the Add batch page of the same product.
+            ->assertSee('<a href="'.route('products.batches.create', $row->batch->product_id).'" class="alert-link">Add a new batch instead</a>', false)
             ->assertDontSee('NEW STOCK') // no preview for a batch that cannot be restocked
             ->getContent();
 

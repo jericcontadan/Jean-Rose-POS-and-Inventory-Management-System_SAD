@@ -7,7 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 // Checks the Remove stock form (PUT /inventory/{inventory}/remove). OWNER only.
-// Only the quantity to remove and the reason are read from the browser. "Not more than on hand" is checked
+// Only the quantity to remove, the reason and (for "Other") a short note are read from the browser. "Not more than on hand" is checked
 // again in InventoryService::removeStock() with the row locked, so a sale at the same moment cannot break it.
 class RemoveStockRequest extends FormRequest
 {
@@ -24,7 +24,15 @@ class RemoveStockRequest extends FormRequest
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             // Expired, Damaged or Other.
             'reason' => ['required', 'string', Rule::in(InventoryService::REMOVE_REASONS)],
+            // "Other" needs a short note (saved in the audit log), at least 5 characters.
+            'note' => ['nullable', 'required_if:reason,Other', 'string', 'min:5', 'max:150'],
         ];
+    }
+
+    // Remove spaces around the note before checking it ("   " counts as empty).
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['note' => trim((string) $this->input('note'))]);
     }
 
     public function messages(): array
@@ -36,6 +44,9 @@ class RemoveStockRequest extends FormRequest
             'quantity.max' => 'The quantity can be at most 100000.',
             'reason.required' => 'Choose a reason.',
             'reason.in' => 'Choose Expired, Damaged or Other.',
+            'note.required_if' => 'Write a short note for "Other" (at least 5 characters).',
+            'note.min' => 'The note must have at least 5 characters.',
+            'note.max' => 'The note can have at most 150 characters.',
         ];
     }
 }
