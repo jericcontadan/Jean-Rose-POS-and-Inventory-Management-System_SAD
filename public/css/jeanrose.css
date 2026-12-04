@@ -602,6 +602,8 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-product-card.is-out .jr-product-img { background: #F3E6EE; }
 .jr-product-card.is-out .jr-product-name,
 .jr-product-card.is-out .jr-product-price { color: #5C3A4D; }
+/* Near expiry: the normal price crossed out next to the discounted one */
+.jr-product-price-old { margin-left: 6px; font-size: 14px; font-weight: 600; color: var(--jr-muted); }
 .jr-btn-unavailable,
 .jr-btn-unavailable:disabled { background: #EBD9E4; color: #5C3A4D; border-color: #EBD9E4; opacity: 1; width: 100%; }
 
@@ -643,7 +645,12 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-order-line form { margin: 0; }
 /* width: 0 + flex-grow: a long name never makes the panel wider, it is cut with "…" instead */
 .jr-order-name-cell { flex: 1 1 0; width: 0; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.jr-order-name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Up to 2 lines, then "…" (similar names like GARNIER Micellar / GARNIER Skin Naturals stay readable). Full name in title. */
+.jr-order-name {
+    font-weight: 700; font-size: 15px; line-height: 1.25; min-width: 0;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere;
+}
 .jr-order-near { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--jr-near-expiry-text); }
 .jr-order-qty { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .jr-order-amount { font-weight: 700; font-size: 15px; white-space: nowrap; min-width: 64px; text-align: right; flex-shrink: 0; }
@@ -674,7 +681,15 @@ h1, h2, h3, h4, h5, h6, .btn {
 
 /* Subtotal, discount lines, total */
 .jr-order-sums { border-top: 2px dashed var(--jr-border); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.jr-discount-line { color: var(--jr-ok-text); }
+.jr-discount-line { color: var(--jr-ok-text); display: flex; justify-content: space-between; }
+/* Two versions of the order rows and discount lines (pos/_order-panel): .is-senior is set by the payment box script
+   when Senior Citizen or PWD is picked. Only "hide" rules, so each element keeps its own display when shown
+   (flex for a discount line, inline for a row amount). */
+.jr-order-panel:not(.is-senior) .jr-when-senior { display: none !important; }
+.jr-order-panel.is-senior .jr-when-none { display: none !important; }
+.jr-order-name-box { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.jr-order-senior-applies { font-size: 12px; font-weight: 700; color: var(--jr-primary); line-height: 1.2; }
+.jr-discount-line s { opacity: 0.75; }
 .jr-total-label { font-weight: 700; color: #5C1B43; }
 
 /* Cancel / Void (outline, dark red) and Pay now (big, pink) */
@@ -796,6 +811,60 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-change-box.is-short .jr-change-amount { font-size: 22px; }
 .jr-pay-cancel { flex: 1 1 0; min-height: 56px; border-radius: 14px; }
 .jr-pay-confirm { flex: 2 1 0; min-height: 56px; border-radius: 14px; font-size: 18px; font-weight: 700; }
+
+/* Short screens (a 768 px high laptop): the payment box in two columns, so "Confirm payment" is on screen
+   without scrolling. Left: total and discount. Right: method, cash and change. Touch targets stay 44 px or more. */
+@media (max-height: 820px) and (min-width: 900px) {
+    #paymentModal .jr-pay-dialog { max-width: 880px; margin-top: 8px; margin-bottom: 8px; min-height: calc(100% - 16px); }
+    #paymentModal .jr-pay-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas: "title title" "total method" "discount cash" "discount change" "buttons buttons";
+        column-gap: 24px;
+        row-gap: 12px;
+        padding: 20px 24px;
+    }
+    #paymentModal .jr-pay-title { grid-area: title; font-size: 24px; }
+    #paymentModal .jr-pay-total { grid-area: total; padding: 12px 18px; }
+    #paymentModal .jr-pay-total-amount { font-size: 36px; }
+    #paymentModal .jr-pay-discount { grid-area: discount; }
+    #paymentModal .jr-pay-method { grid-area: method; }
+    #paymentModal .jr-pay-cash { grid-area: cash; }
+    #paymentModal .jr-change-box { grid-area: change; padding: 10px 18px; align-self: start; }
+    #paymentModal .jr-change-amount { font-size: 28px; }
+    #paymentModal .jr-pay-buttons { grid-area: buttons; }
+    #paymentModal .jr-pay-cancel, #paymentModal .jr-pay-confirm { min-height: 50px; }
+    #paymentModal .jr-cash-input, #paymentModal .jr-cash-input:focus { min-height: 50px; }
+    #paymentModal .jr-cash-peso { top: 10px; }
+    #paymentModal .jr-discount-fields { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
+/* POS toasts (public/js/pos-cart.js): fixed in the bottom-left corner, so they never move the product grid. */
+.jr-toast-area {
+    position: fixed; left: 16px; bottom: 16px; z-index: 1090;
+    display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px));
+    pointer-events: none;
+}
+.jr-toast {
+    padding: 12px 16px; border-radius: 14px; font-weight: 700; font-size: 15px;
+    box-shadow: 0 8px 24px rgba(92, 27, 67, 0.18);
+    animation: jr-toast-in 0.15s ease-out;
+}
+.jr-toast.is-success { background: var(--jr-ok-bg); color: var(--jr-ok-text); border: 2px solid var(--jr-ok-text); }
+.jr-toast.is-error { background: #FFE5EA; color: var(--jr-error); border: 2px solid var(--jr-error); }
+@keyframes jr-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .jr-toast { animation: none; } }
+
+/* Order panel total: small note when the payment box has Senior / PWD picked */
+.jr-order-senior-note { display: block; font-size: 12px; font-weight: 700; color: var(--jr-primary); }
+.jr-order-senior-note[hidden] { display: none; }
+
+/* Sales Records cards: "Filtered" tag when the filter bar is in use; Refunded breakdown */
+.jr-filtered-tag {
+    display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px;
+    background: var(--jr-fill); color: var(--jr-primary); font-size: 11px; font-weight: 700; vertical-align: middle;
+}
+.jr-refund-breakdown { font-size: 13px; color: var(--jr-muted); }
 
 /* Receipt page */
 /* Compact like an 80mm thermal receipt (about 300px of paper + padding) */
@@ -1332,7 +1401,7 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-sales-close-list { display: flex; flex-direction: column; gap: 8px; }
 .jr-sales-close-list > div { display: flex; justify-content: space-between; font-size: 17px; }
 .jr-sales-close-list dt { font-weight: 600; color: var(--jr-muted); }
-.jr-sales-close-list dd { margin: 0; font-weight: 700; }
+.jr-sales-close-list dd { margin: 0; font-weight: 700; text-align: right; } /* right edge, also the Refunded breakdown line */
 
 /* ---------- 11. Audit Log (mockup: docs/design/09-audit-log-export.png) ---------- */
 .jr-audit { display: flex; flex-direction: column; gap: 20px; }
@@ -1400,6 +1469,7 @@ h1, h2, h3, h4, h5, h6, .btn {
 .jr-edit-row { display: flex; gap: 12px; }
 .jr-edit-row > .jr-edit-field { flex: 1 1 0; min-width: 0; }
 .jr-edit-field { display: flex; flex-direction: column; gap: 6px; }
+.jr-edit-field[hidden] { display: none; } /* Remove stock: the note box is hidden until "Other" is chosen */
 .jr-edit-label { font-size: 15px; font-weight: 700; }
 .jr-edit-input { font-size: 18px; font-weight: 700; }
 

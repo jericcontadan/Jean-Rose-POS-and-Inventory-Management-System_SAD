@@ -36,18 +36,29 @@ If one sale needs more than one batch, split it into several `sale_item` rows (o
 - Only sales with `sale_status = 'PAID'`. A reason is required.
 - Set `sale_status = 'CANCELLED'`, `void_reason` = the reason, `voided_at = now()`, `voided_by` = the owner's `user_id`. Return each `sale_item.quantity` to the same batch's `inventory.quantity_on_hand`,
   refresh `stock_status`, insert `inventory_history` (positive `quantity_change`, type VOID), then sync alerts.
-- Insert `audit_log`: action VOID, module SALES, `sale_id`, `details = 'Reason: ...'`. Do not delete the sale.
+- Insert `audit_log`: action VOID, module SALES, `sale_id`, `details = 'Refund 192.00. Reason: ...'` (cut at 255 characters). Do not delete the sale.
 
 ## Restock and price change (OWNER only)
 - Restock: add quantity to a batch's `inventory.quantity_on_hand`; `inventory_history` type RESTOCK; refresh status;
   audit_log INVENTORY_UPDATE (module INVENTORY).
 - Price change: update `product.unit_price` only; past sales keep their copied `unit_price`;
   audit_log INVENTORY_UPDATE with `details = 'Price Serum: 120.00 to 125.00'`.
+- Selling price (unit price) may never be lower than the cost price (Add product, Edit product, Update price):
+  "Selling price is lower than the cost price (₱80.00)." Equal is allowed.
+- Product names are unique: upper/lower case and extra spaces are ignored ("Rose  serum" = "Rose Serum"); extra spaces are
+  removed before saving. "A product with this name already exists."
+- Batch numbers (Add product's first batch and Add batch) use the format `B-YYYY-MM` (B-2027-03), new per product.
 - Add product: validate, insert `product`, first `product_batch`, and `inventory` row; audit_log INVENTORY_UPDATE.
-- Delete row (trash on an Inventory row): checked per batch. A batch can be deleted only if it has no `sale_item` and no
-  `inventory_history` rows; otherwise refuse with "This batch has sales or history and cannot be deleted." In one transaction
-  delete the batch's `alert_notification` rows, then its `inventory` row, then the `product_batch`. Deleting the last batch of a
-  product also deletes the product. audit_log INVENTORY_UPDATE (module INVENTORY).
+- Add batch ("Add batch" on an Inventory row, or Edit product): a new `product_batch` of the SAME product with its `inventory` row,
+  plus one `inventory_history` RESTOCK row for the quantity received; audit_log INVENTORY_UPDATE. The POS still shows one card
+  per product and sells the earliest-expiring batch first (FEFO).
+- Remove stock: reason Expired, Damaged or Other. Other needs a note (5 to 150 characters), saved in the audit details
+  as `reason: Other (note)`.
+- Delete row (trash on an Inventory row, after the pink confirm box): checked per batch. A batch can be deleted only if it has no
+  `sale_item` and no `inventory_history` rows, OR its only history is the first RESTOCK row from Add batch with the stock untouched
+  (a batch added by mistake); otherwise refuse with "This batch has sales or history and cannot be deleted." In one transaction
+  delete that RESTOCK row (if any), the batch's `alert_notification` rows, then its `inventory` row, then the `product_batch`.
+  Deleting the last batch of a product also deletes the product. audit_log INVENTORY_UPDATE (module INVENTORY).
 
 ## Dashboard insights (owner only, read only, InventoryService::insights)
 - Window: the last 30 days including today. Sold = quantity of SOLD items in PAID sales (voided items and cancelled sales
@@ -61,7 +72,9 @@ If one sale needs more than one batch, split it into several `sale_item` rows (o
   Sales Summary PDF's Top 5 (`ReportService::topProducts`): "1. Conditioner: 3 sold · ₱345.00". None: "No sales this month yet."
 
 ## Audit log
-Write a row for: login (LOGIN, SALES), pay (SALE, SALES), void (VOID, SALES), restock, price change, add/edit/delete product
+Write a row for: login (LOGIN, SALES), failed login of an EXISTING username (LOGIN, SALES, "Failed login (wrong password)" or
+"(inactive account)", plus ". Locked out for 60 seconds after 5 failed tries" on the 5th; never the password; an unknown username
+only goes to laravel.log because audit_log.user_id must be a real user), pay (SALE, SALES), void (VOID, SALES), restock, price change, add/edit/delete product
 (INVENTORY_UPDATE, INVENTORY), every PDF download (EXPORT, module INVENTORY for the Inventory list, SALES for the others;
 details like `Sales Summary PDF 2026-11-01 to 2026-11-29`, plus the filters in brackets). The audit log is read-only in the app.
 Shown (page and PDF): time as `m/d/Y h:i A` (12-hour with AM/PM); LOGIN / LOGOUT rows show "Account" as the module.
@@ -71,6 +84,14 @@ This is display only: the stored module stays as written above.
 - `username` + password, only `is_active = 1`. Wrong login shows one generic message. Limit to 5 tries per minute.
 - Session timeout after inactivity (default 120 minutes; use 30 for production). Regenerate the session after login.
 - No sign-up page. HTTPS only in production. `APP_DEBUG=false` in production.
+- Every page for a logged-in user is sent with `Cache-Control: no-store, no-cache, must-revalidate, private`, so Back after
+  Log out never shows an old page. An old login page refreshes its token itself (no "session expired" message).
+- Senior / PWD ID number: at least 4 characters, only letters, numbers and dashes.
+- Senior / PWD and near-expiry are never both given on the same piece: the higher discount wins. When the cashier picks
+  Senior Citizen or PWD in the payment box, the POS order panel switches its discount lines: a near-expiry discount that
+  Senior/PWD replaces is shown crossed out ("replaced by Senior/PWD") and not counted, then a "Senior / PWD discount" line.
+  That item's row switches to its full price (Serum ₱120.00) with a small "Senior/PWD applies" note; picking None switches back.
+  In both modes: rows = Subtotal − near-expiry counted, and rows − Senior/PWD = Total (CartService::summary() works out both).
 
 ## Alerts and notifications
 - Alerts are tracked in `alert_notification` so each one is shown once and emailed once. `AlertService::sync(inventory)` runs right
@@ -106,7 +127,11 @@ This is display only: the stored module stays as written above.
   so the previous period stops at the same time of day on its last day (today until 12:58 PM vs yesterday until 12:58 PM;
   this week Mon to Wed 12:58 PM vs last Mon to last Wed 12:58 PM). When last month is shorter, its whole last day counts.
 - Comparison colours on the Sales Records cards: Total sales and Paid transactions up = green, down = red;
-  Cancelled and Refunded down = green, up = red; Discounts given always grey. Previous 0 and now more than 0 = "New";
+  Cancelled and Refunded down = green, up = red; Discounts given always grey. More than 999% shows "▲ over 999%".
+- Refunded (one meaning everywhere: Dashboard, Sales Records cards, End-of-day summary, PDFs) = money given back ON THE DAY OF
+  THE VOID (`voided_at`), whatever day the sale was made: voided items (after their share of the Senior/PWD discount) + whole
+  cancelled sales. Shown as "₱1,222.00 · items ₱1,030.00 · cancelled ₱192.00". With filters on, the Sales Records cards show
+  the filtered totals with a "Filtered" tag. Previous 0 and now more than 0 = "New";
   both 0 = "—"; no change = "0%" in grey.
 - Dashboard top cards use the same comparison (App\Support\Comparison, Period::previous()): Today's sales "vs yesterday"
   (same time of day), This month "vs last month" (same days), Voided today on the money refunded (down = green),
@@ -114,7 +139,7 @@ This is display only: the stored module stays as written above.
   Voided today -> Reports with "Today" and the Void Report selected (`/reports?period=today&report=voids`; that report also
   counts by the day of the void); Senior/PWD today -> Sales Records (Today + Discount "Senior and PWD").
 - Sales Records with more than one day: a date heading per day with that day's paid count and subtotal (PAID only).
-  The End-of-day summary (Close Sales) only shows when one day is selected.
+  The End-of-day summary only shows when one day is selected. Sales are listed newest first.
 
 ## PDF reports (barryvdh/laravel-dompdf)
 - OWNER only (route group `can:owner`). Page `/reports`; quick Download PDF buttons on Sales Records (current period and filters),
@@ -127,7 +152,9 @@ This is display only: the stored module stays as written above.
   Discounts are shown by type: Senior (with ID number), PWD (with ID number), Near-expiry. A sale belongs to the day it was made.
 - Sales Records: sales grouped per day with the day subtotal, then totals (paid, cancelled, gross, discounts by type, net).
   "Refunded (already not counted)" is an info line UNDER the total: voided items are already left out, nothing is subtracted again.
-- Sales Summary: page 1 = totals, top 5 products (quantity sold), discounts by type, refunds (voided items and voided sales);
+  It uses the Refunded meaning above (by the day of the void, items + cancelled).
+- Sales Summary: page 1 = totals, top 5 products (quantity sold), discounts by type, refunds (voided items and voided sales,
+  by the day of the void);
   then sales per day in compact rows (a full month fits on one page).
 - Senior/PWD Discount Report: one row per discounted sale (date, receipt no, customer name, ID number, type, gross, discount, net);
   totals per type (PAID only).

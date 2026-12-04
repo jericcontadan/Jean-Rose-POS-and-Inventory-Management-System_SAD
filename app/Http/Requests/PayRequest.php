@@ -22,7 +22,8 @@ class PayRequest extends FormRequest
             'pay_token' => ['required', 'string', 'max:100'],
             // Senior Citizen / PWD: missing means None. For Senior or PWD the ID number and the customer name are required.
             'discount_type' => ['nullable', 'in:NONE,SENIOR,PWD'],
-            'discount_id_number' => ['nullable', 'required_if:discount_type,SENIOR,PWD', 'string', 'max:30'],
+            // ID number: at least 4 characters, only letters, numbers and dashes (like "SC-2024-0012").
+            'discount_id_number' => ['exclude_unless:discount_type,SENIOR,PWD', 'nullable', 'required_if:discount_type,SENIOR,PWD', 'string', 'min:4', 'max:30', 'regex:/^[A-Za-z0-9-]+$/'],
             'discount_customer_name' => ['nullable', 'required_if:discount_type,SENIOR,PWD', 'string', 'max:120'],
         ];
     }
@@ -36,6 +37,8 @@ class PayRequest extends FormRequest
             'discount_type.in' => 'Choose None, Senior Citizen or PWD.',
             'discount_id_number.required_if' => 'Enter the Senior Citizen / PWD ID number.',
             'discount_id_number.max' => 'The ID number can have at most 30 characters.',
+            'discount_id_number.min' => 'The ID number must have at least 4 characters.',
+            'discount_id_number.regex' => 'The ID number can only have letters, numbers and dashes.',
             'discount_customer_name.required_if' => 'Enter the customer name on the ID.',
             'discount_customer_name.max' => 'The customer name can have at most 120 characters.',
         ];

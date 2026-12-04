@@ -25,7 +25,7 @@ use Throwable;
 // so stock_status, inventory_history and alert_notification always stay in step with the stock.
 // Sale and void: call it inside the caller's DB::transaction() with the inventory row already locked (lockForUpdate).
 // Restock, remove stock and price change (screen 10): restock(), removeStock() and changePrice() open their own DB::transaction().
-// Add or Edit Product (screen 12): addProduct(), editProduct(), addBatch() and deleteBatch() do the same.
+// Add or Edit Product (screen 12) and Add batch: addProduct(), editProduct(), addBatch() and deleteBatch() do the same.
 class InventoryService
 {
     // image_path of a product without its own picture (the file is in public/images).
@@ -90,10 +90,15 @@ class InventoryService
      * One DB::transaction(): the stock goes down, history gets an ADJUSTMENT row (negative) and audit_log an
      * INVENTORY_UPDATE row with the reason. quantity_in_batch is not changed (it counts pieces received).
      */
-    public function removeStock(UserAccount $owner, Inventory $inventory, int $quantity, string $reason): Inventory
+    public function removeStock(UserAccount $owner, Inventory $inventory, int $quantity, string $reason, ?string $note = null): Inventory
     {
         if ($quantity <= 0) {
             throw new RuntimeException("Cannot remove {$quantity} pieces.");
+        }
+
+        // "Other" comes with the owner's note: "Other (spilled while cleaning)".
+        if (filled($note)) {
+            $reason .= " ({$note})";
         }
 
         return DB::transaction(function () use ($owner, $inventory, $quantity, $reason) {
@@ -117,7 +122,8 @@ class InventoryService
                 'INVENTORY_UPDATE',
                 'INVENTORY',
                 $batch->batch_number,
-                "Removed {$quantity} from {$batch->batch_number} ({$before} to {$inventory->quantity_on_hand}), reason: {$reason}",
+                // Cut at 255 characters (the details column); a long note is shortened with "...".
+                Str::limit("Removed {$quantity} from {$batch->batch_number} ({$before} to {$inventory->quantity_on_hand}), reason: {$reason}", 252),
             );
 
             return $inventory;
@@ -262,8 +268,9 @@ class InventoryService
     }
 
     /**
-     * Add new batch (Edit product page): a new delivery with its own batch number and expiry date.
-     * Inserts the batch and its stock row in ONE DB::transaction(). No inventory_history row (not a restock).
+     * Add new batch (the "Add batch" button on Inventory, and the Edit product page): a new delivery of the SAME
+     * product with its own batch number and expiry date. In ONE DB::transaction(): the batch, its stock row,
+     * a RESTOCK row in inventory history (the pieces that came in), the status, alerts and one audit row.
      */
     public function addBatch(UserAccount $owner, Product $product, array $data): ProductBatch
     {
@@ -271,8 +278,8 @@ class InventoryService
             // 1. Lock the product, so it cannot be deleted while its new batch is being saved.
             $product = Product::whereKey($product->product_id)->lockForUpdate()->firstOrFail();
 
-            // 2-4. Batch, stock row with status, alert (if any).
-            $batch = $this->createBatchWithStock($product, $data);
+            // 2-4. Batch, stock row, RESTOCK history row, status and alert (if any).
+            $batch = $this->createBatchWithStock($product, $data, $owner);
 
             // 5. Audit row, for example "Added batch B-TONER-02 to Toner P-0007, qty 20".
             $this->logProduct($owner, $product,
@@ -297,15 +304,24 @@ class InventoryService
             $batch = ProductBatch::whereKey($inventory->batch_id)->lockForUpdate()->firstOrFail();
             $product = Product::whereKey($batch->product_id)->lockForUpdate()->firstOrFail();
 
+            // A batch added by mistake with "Add batch" has ONE history row: its first RESTOCK. It may still be
+            // deleted while nothing else happened to it (never sold, never restocked, stock untouched).
+            $history = InventoryHistory::where('batch_id', $batch->batch_id)->get();
+            $onlyFirstRestock = $history->count() === 1
+                && $history->first()->transaction_type === 'RESTOCK'
+                && (int) $history->first()->quantity_change === (int) $batch->quantity_in_batch
+                && (int) $inventory->quantity_on_hand === (int) $batch->quantity_in_batch;
+
             $used = SaleItem::where('batch_id', $batch->batch_id)->exists()
-                || InventoryHistory::where('batch_id', $batch->batch_id)->exists();
+                || ($history->isNotEmpty() && ! $onlyFirstRestock);
             if ($used) {
                 throw new BatchInUseException('This batch has sales or history and cannot be deleted.');
             }
 
             $text = "Deleted batch {$batch->batch_number} of {$product->product_name} {$product->product_number} (qty {$inventory->quantity_on_hand})";
 
-            // 2-4. Child rows first (foreign keys): alerts, then the stock row, then the batch.
+            // 2-4. Child rows first (foreign keys): its first RESTOCK row (if any), alerts, the stock row, the batch.
+            InventoryHistory::where('batch_id', $batch->batch_id)->delete();
             $this->alerts->deleteForBatch($batch->batch_id);
             $inventory->delete();
             $batch->delete();
@@ -330,7 +346,9 @@ class InventoryService
     }
 
     // Steps 2-4 of Add product and Add new batch: insert the batch and its stock row, work out the status, sync alerts.
-    private function createBatchWithStock(Product $product, array $data): ProductBatch
+    // $restockBy (Add new batch only): the pieces come in as a RESTOCK row in inventory history, written by move().
+    // Add product's first batch has no history row (a new product is not a restock, docs/04-business-rules.md).
+    private function createBatchWithStock(Product $product, array $data, ?UserAccount $restockBy = null): ProductBatch
     {
         $batch = ProductBatch::create([
             'product_id' => $product->product_id,
@@ -342,12 +360,18 @@ class InventoryService
 
         $inventory = Inventory::create([
             'batch_id' => $batch->batch_id,
-            'quantity_on_hand' => (int) $data['quantity'],
+            'quantity_on_hand' => $restockBy ? 0 : (int) $data['quantity'], // Add new batch: move() adds the pieces
             'reorder_level' => (int) $data['reorder_level'],
         ]);
         $inventory->setRelation('batch', $batch); // the status rule needs the expiry date
-        $this->status->refresh($inventory);
-        $this->alerts->sync($inventory);
+
+        if ($restockBy) {
+            // Stock 0 -> quantity, status, RESTOCK history row (positive) and alerts, like every other stock change.
+            $this->move($inventory, (int) $data['quantity'], 'RESTOCK', $restockBy);
+        } else {
+            $this->status->refresh($inventory);
+            $this->alerts->sync($inventory);
+        }
 
         return $batch;
     }
@@ -485,8 +509,9 @@ class InventoryService
                 'expiry_date' => $inventory->batch->expiry_date,
                 'expired' => $this->status->isExpired($inventory->batch->expiry_date),
             ])
+            // Product name A to Z, upper and lower case ignored (Centrum next to CEROVE and CETAPHIL), then earliest expiry.
             ->sortBy([
-                ['product_name', 'asc'],
+                fn ($a, $b) => strnatcasecmp($a['product_name'], $b['product_name']),
                 fn ($a, $b) => $a['expiry_date'] <=> $b['expiry_date'],
             ])
             ->values();
@@ -609,7 +634,7 @@ class InventoryService
         return [
             'has_sales' => true,
             'reorder' => $reorder->sortBy('days_left')->values(),
-            'slow' => $slow->sortBy([['stock', 'desc'], ['product_name', 'asc']])->values(),
+            'slow' => $slow->sortBy([['stock', 'desc'], fn ($a, $b) => strnatcasecmp($a['product_name'], $b['product_name'])])->values(),
         ];
     }
 

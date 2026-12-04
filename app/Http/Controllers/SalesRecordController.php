@@ -65,10 +65,11 @@ class SalesRecordController extends Controller
             'sales' => $this->sales->salesForPeriod($period, $active),
             // Date headings (only when the period is longer than one day): paid count and subtotal of each day.
             'daySubtotals' => $period->isSingleDay() ? [] : $this->sales->daySubtotals($period, $active),
-            // The cards show the WHOLE period (filters do not change them) and compare with the previous period.
-            // A period that includes today is compared up to the same time of day (today until 12:58 PM vs yesterday until 12:58 PM).
-            'summary' => $this->sales->periodSummary($period),
-            'previous' => $this->sales->periodSummary($previous),
+            // The cards show the period with the filters in use (the same totals as the PDF; a small "Filtered" tag says so)
+            // and compare with the previous period with the same filters. A period that includes today is compared up to
+            // the same time of day (today until 12:58 PM vs yesterday until 12:58 PM).
+            'summary' => $this->sales->periodSummary($period, $active),
+            'previous' => $this->sales->periodSummary($previous, $active),
             'voidSale' => $voidSale,
             'voidItems' => $voidSale ? $this->sales->itemsSummary($voidSale) : null,
             'voidItem' => $voidItem,

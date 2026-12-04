@@ -111,8 +111,8 @@ class SalesRecordsTest extends TestCase
 
         $response = $this->get('/sales?date=2030-01-15')->assertOk();
 
-        // Only the two sales of that day, oldest first
-        $response->assertSeeInOrder([$first->receiptNumber(), $second->receiptNumber()]);
+        // Only the two sales of that day, NEWEST first (item 12, like the Dashboard)
+        $response->assertSeeInOrder([$second->receiptNumber(), $first->receiptNumber()]);
         $response->assertDontSee($otherDay->receiptNumber());
 
         // Sale row: receipt, time, pieces, discount, total, status. Then its item row: product, qty, price, discount, amount.
@@ -320,7 +320,8 @@ class SalesRecordsTest extends TestCase
             ->assertSee('<td class="text-end" data-label="Disc.">—</td>', false)  // 0% discount shows a dash
             ->assertDontSee('>0%<', false)
             ->assertViewHas('summary', fn (array $s) => $s['refunded'] === 150.00 && $s['total_sales'] === 240.00)
-            ->assertSee('id="summaryRefunded">₱150.00', false);
+            ->assertSee('id="summaryRefunded">₱150.00', false)
+            ->assertSee('items ₱150.00 · cancelled ₱0.00'); // item 5: the breakdown under Refunded
     }
 
     // ---------- search and filters ----------
@@ -448,8 +449,9 @@ class SalesRecordsTest extends TestCase
         $this->get('/sales?period=week')->assertOk()
             ->assertSee('This week · Feb 18 – Feb 20, 2030')
             ->assertSeeInOrder([
-                'Monday, February 18, 2030', '1 paid · ₱200.00', $monday->receiptNumber(),
+                // Newest first (item 12): Wednesday's heading and sale, then Monday's.
                 'Wednesday, February 20, 2030', '1 paid · ₱300.00', $wednesday->receiptNumber(),
+                'Monday, February 18, 2030', '1 paid · ₱200.00', $monday->receiptNumber(),
             ])
             ->assertDontSee($lastWeek->receiptNumber())
             ->assertSee('id="summaryTotal">₱500.00', false)
@@ -571,11 +573,57 @@ class SalesRecordsTest extends TestCase
             // Download PDF downloads the Sales Records PDF of this day (PdfReportsTest checks the file).
             ->assertSee(route('reports.download', ['report' => 'sales', 'date' => '2030-01-21']))
             ->assertDontSee('Export to Excel')
-            ->assertSee('Close Sales'); // the Close summary box is on the page
+            ->assertSee('End-of-day summary'); // the End-of-day summary box is on the page
 
         // Void (Step 7) is now a working link that opens the void card, shown once, only for the PAID sale.
         $response->assertSee(route('sales.index', ['date' => '2030-01-21', 'void' => $paid->sale_id])); // escaped: &amp;
         $this->assertSame(1, substr_count($response->getContent(), '>Void</a>'));
         $this->assertTrue(Route::has('sales.void'));
+    }
+
+    // ---------- fixes from full testing ----------
+
+    // Item 9: with filters the cards show the filtered totals with a "Filtered" tag (the same numbers as the PDF).
+    public function test_filtered_cards_show_filtered_totals_and_a_filtered_tag(): void
+    {
+        $serum = $this->product('Serum', 100);
+        $first = $this->makeSale('2030-01-15 09:00:00', [[$serum, 1, 100, 0]]);  // 100.00
+        $this->makeSale('2030-01-15 10:00:00', [[$serum, 2, 100, 0]]);            // 200.00
+
+        $this->get('/sales?date=2030-01-15')->assertOk()
+            ->assertSee('id="summaryTotal">₱300.00', false)
+            ->assertDontSee('jr-filtered-tag', false);
+
+        $this->get('/sales?date=2030-01-15&q='.$first->receiptNumber())->assertOk()
+            ->assertViewHas('summary', fn (array $s) => $s['total_sales'] === 100.00 && $s['paid_count'] === 1)
+            ->assertSee('id="summaryTotal">₱100.00', false)
+            ->assertSee('<span class="jr-filtered-tag">Filtered</span>', false);
+
+        // The Sales Records PDF with the same filter has the same total.
+        $pdf = app(\App\Services\ReportService::class)->salesRecords(
+            \App\Support\Period::fromInput(['date' => '2030-01-15']), ['q' => $first->receiptNumber()]);
+        $this->assertEquals(100.00, $pdf['totals']['net']);
+    }
+
+    // Item 10: every voided sale row shows the original total struck through and ₱0.00,
+    // for a whole-sale void and for a sale cancelled because its last item was voided.
+    public function test_every_voided_sale_row_shows_the_original_struck_through_and_zero(): void
+    {
+        $serum = $this->product('Serum', 150);
+        $whole = $this->makeSale('2030-01-15 09:00:00', [[$serum, 1, 150, 0]], 'CANCELLED', 'wrong item'); // total stays 150
+
+        $lastItem = $this->makeSale('2030-01-15 10:00:00', [[$serum, 2, 120, 0]]);                          // paid 240
+        $lastItem->items()->update(['item_status' => 'VOIDED', 'void_reason' => 'returned',
+            'voided_at' => '2030-01-15 10:30:00', 'voided_by' => $this->owner->user_id]);
+        $lastItem->update(['sale_status' => 'CANCELLED', 'void_reason' => 'All items voided', 'subtotal' => 0,
+            'total_amount' => 0, 'voided_at' => '2030-01-15 10:30:00', 'voided_by' => $this->owner->user_id]);
+
+        $html = $this->get('/sales?date=2030-01-15')->assertOk()->getContent();
+
+        foreach ([[$whole, '150.00'], [$lastItem, '240.00']] as [$sale, $original]) {
+            $this->assertMatchesRegularExpression(
+                '/'.$sale->receiptNumber().'.*?jr-sales-total-cell">₱0\.00<\/span>\s*<span class="jr-sales-sub jr-sales-original"><s>₱'.preg_quote($original).'<\/s>/s',
+                $html, "Row {$sale->receiptNumber()} should show <s>₱{$original}</s> and ₱0.00");
+        }
     }
 }

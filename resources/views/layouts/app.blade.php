@@ -34,6 +34,14 @@
 
     {{-- Bootstrap JS (needed for the Menu collapse, modals and dropdowns) --}}
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    {{-- Back button after Log out: if the browser shows this page from its back/forward memory
+         (it should not, the server sends Cache-Control: no-store), load it again so the server can say "log in". --}}
+    <script>
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) window.location.reload();
+        });
+    </script>
     @stack('scripts')
 </body>
 </html>

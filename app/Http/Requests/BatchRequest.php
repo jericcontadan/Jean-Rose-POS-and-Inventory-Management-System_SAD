@@ -26,6 +26,9 @@ class BatchRequest extends FormRequest
         $rules['batch_number'][] = Rule::unique('product_batch', 'batch_number')
             ->where('product_id', $this->route('product')->product_id);
 
+        // Which page to go back to after saving: "inventory" (the Add batch page) or empty (Edit product).
+        $rules['back'] = ['nullable', 'in:inventory'];
+
         return $rules;
     }
 
@@ -43,7 +46,8 @@ class BatchRequest extends FormRequest
     public static function batchRules(): array
     {
         return [
-            'batch_number' => ['required', 'string', 'max:50'],
+            // Format B-YYYY-MM, like B-2027-03 (year and month of the batch, as in the sample data).
+            'batch_number' => ['required', 'string', 'max:50', 'regex:/^B-\d{4}-(0[1-9]|1[0-2])$/'],
             'expiry_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'reorder_level' => ['required', 'integer', 'min:0', 'max:100000'],
@@ -55,6 +59,7 @@ class BatchRequest extends FormRequest
         return [
             'batch_number.required' => 'Enter the batch number.',
             'batch_number.max' => 'The batch number can have at most 50 characters.',
+            'batch_number.regex' => 'Use the batch number format B-YYYY-MM, like B-2027-03.',
             'batch_number.unique' => 'This batch number already exists for this product.',
             'expiry_date.required' => 'Enter the expiry date.',
             'expiry_date.date_format' => 'Enter a valid expiry date.',

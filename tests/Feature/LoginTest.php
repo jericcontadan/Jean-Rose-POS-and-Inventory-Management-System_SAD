@@ -30,9 +30,11 @@ class LoginTest extends TestCase
         ]);
     }
 
+    // SUCCESSFUL login rows only ("Logged in as ..."). Failed tries are also LOGIN rows: see LoginAuditTest.
     private function loginRowsFor(UserAccount $user): int
     {
-        return AuditLog::where('user_id', $user->user_id)->where('action_type', 'LOGIN')->count();
+        return AuditLog::where('user_id', $user->user_id)->where('action_type', 'LOGIN')
+            ->where('details', 'like', 'Logged in as%')->count();
     }
 
     // T01: valid owner -> redirect to the Dashboard (the owner never uses the POS) and one LOGIN audit row.
@@ -49,7 +51,7 @@ class LoginTest extends TestCase
         $this->assertSame('SALES', $row->module);
     }
 
-    // T02: wrong password -> generic error, not logged in, no audit row.
+    // T02: wrong password -> generic error, not logged in, no successful-login audit row.
     public function test_wrong_password_shows_generic_error(): void
     {
         $owner = $this->makeUser('OWNER');

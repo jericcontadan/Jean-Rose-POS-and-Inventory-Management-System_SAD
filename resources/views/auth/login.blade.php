@@ -12,7 +12,7 @@
     </section>
 
     <section class="jr-login-side">
-        <form method="POST" action="{{ route('login.store') }}" class="jr-login-card" novalidate>
+        <form method="POST" action="{{ route('login.store') }}" class="jr-login-card" id="loginForm" novalidate>
             @csrf
 
             <div>
@@ -25,7 +25,7 @@
                 <div class="alert alert-success mb-0" role="status">{{ session('success') }}</div>
             @endif
 
-            {{-- Red message when the session expired (419, see bootstrap/app.php). --}}
+            {{-- Red message when the session expired or the form was old (419, see bootstrap/app.php). --}}
             @if (session('error'))
                 <div class="alert alert-danger mb-0" role="alert">{{ session('error') }}</div>
             @endif
@@ -79,5 +79,39 @@
         this.setAttribute('aria-pressed', show ? 'true' : 'false');
         this.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
     });
+
+    // Keep the form's hidden token fresh. If this page stayed open while another tab logged in or out,
+    // its token is old and the first "Log in" would fail. When the tab is opened again we ask the server
+    // for the login page and copy its new token into this form. If someone is now logged in, the server
+    // sends us to their home page instead, so we go there.
+    (function () {
+        const tokenInput = document.querySelector('#loginForm input[name="_token"]');
+        let busy = false;
+
+        function refreshToken() {
+            if (busy || document.visibilityState !== 'visible') return;
+            busy = true;
+
+            fetch(@json(route('login')), { credentials: 'same-origin', cache: 'no-store' })
+                .then(function (response) {
+                    if (response.redirected) {
+                        window.location.href = response.url; // logged in in another tab: open the home page
+                        return null;
+                    }
+                    return response.ok ? response.text() : null;
+                })
+                .then(function (html) {
+                    if (!html) return;
+                    const page = new DOMParser().parseFromString(html, 'text/html');
+                    const fresh = page.querySelector('#loginForm input[name="_token"]');
+                    if (fresh) tokenInput.value = fresh.value;
+                })
+                .catch(function () { /* offline: keep the old token; the server shows a clear message if it fails */ })
+                .finally(function () { busy = false; });
+        }
+
+        document.addEventListener('visibilitychange', refreshToken);
+        window.addEventListener('focus', refreshToken);
+    })();
 </script>
 @endpush

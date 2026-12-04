@@ -94,7 +94,8 @@ class InventoryController extends Controller
     {
         try {
             $saved = $this->inventory->removeStock(
-                $request->user(), $inventory, (int) $request->validated('quantity'), $request->validated('reason'));
+                $request->user(), $inventory, (int) $request->validated('quantity'), $request->validated('reason'),
+                $request->validated('reason') === 'Other' ? $request->validated('note') : null);
         } catch (StockRuleException $e) {
             // More than on hand: show the reason, nothing was saved.
             return redirect()->route('inventory.remove.edit', $inventory)->withInput()->with('error', $e->getMessage());

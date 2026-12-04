@@ -125,7 +125,8 @@ class VoidTest extends TestCase
         $this->assertCount(1, $audit);
         $this->assertSame('SALES', $audit[0]->module);
         $this->assertSame($sale->receiptNumber(), $audit[0]->transaction_reference);
-        $this->assertSame('Reason: wrong item entered', $audit[0]->details);
+        // Item 24: the money given back is in the row too (3 x 150.00).
+        $this->assertSame('Refund 450.00. Reason: wrong item entered', $audit[0]->details);
         $this->assertSame($this->owner->user_id, $audit[0]->user_id);
     }
 
@@ -144,7 +145,7 @@ class VoidTest extends TestCase
         $this->assertSame([2, 3], $changes);
     }
 
-    public function test_longest_reason_247_fits_in_full_in_the_audit_log(): void
+    public function test_longest_reason_247_is_cut_to_fit_the_audit_log_but_kept_in_full_on_the_sale(): void
     {
         $makeup = $this->makeProduct('Test Makeup', 150, [[300, 10, 2]]);
         $sale = $this->sell([$makeup->product_id => 1]);
@@ -154,7 +155,10 @@ class VoidTest extends TestCase
 
         $this->assertSame($reason, $sale->fresh()->void_reason);
         $details = AuditLog::where('sale_id', $sale->sale_id)->where('action_type', 'VOID')->value('details');
-        $this->assertSame('Reason: '.$reason, $details); // 8 + 247 = 255 characters, nothing cut
+        // "Refund 150.00. Reason: " + 247 letters is too long for details (255): it is cut, ending in "...".
+        $this->assertStringStartsWith('Refund 150.00. Reason: aaa', $details);
+        $this->assertLessThanOrEqual(255, mb_strlen($details));
+        $this->assertStringEndsWith('...', $details);
     }
 
     // ---------- T13: no reason, or void twice ----------
@@ -308,7 +312,7 @@ class VoidTest extends TestCase
             ->assertSeeInOrder([
                 "Void sale {$sale->receiptNumber()}",
                 'SELECTED SALE',
-                $sale->sale_datetime->format('m/d/Y H:i'),
+                $sale->sale_datetime->format('m/d/Y h:i A'), // item 11: 12-hour time
                 'Test Serum x1, Test Makeup x3',
                 'Total ₱558.00',
                 'Reason *',

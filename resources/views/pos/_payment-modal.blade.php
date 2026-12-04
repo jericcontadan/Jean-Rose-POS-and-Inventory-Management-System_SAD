@@ -1,6 +1,8 @@
 {{--
     Payment box (screen 4). Mockup: docs/design/04-payment-receipt.png (left card).
-    Needs $order (CartService::summary()) and $payToken.
+    Needs $order (CartService::summary()) and $payToken. Always on the page (also with an empty order: Pay now is then
+    turned off). When the order changes without a reload, public/js/pos-cart.js calls window.jrPayment.refresh()
+    with the new totals from the server.
     The total shown here is only for the cashier. The form sends ONLY the method, the cash, the discount choice
     (None / Senior Citizen / PWD with ID number and name) and the one-time token;
     the server works out the total and the discount again (SaleService::pay()) and checks cash >= total itself.
@@ -27,12 +29,12 @@
                     ₱{{ number_format($order['total'], 2) }}
                 </span>
                 <span class="jr-pay-senior-note" id="paySeniorNote" hidden>
-                    Includes Senior / PWD discount -₱{{ number_format($order['senior_discount'], 2) }}
+                    Includes Senior / PWD discount -<span id="paySeniorAmount">₱{{ number_format($order['senior_discount'], 2) }}</span>
                 </span>
             </div>
 
             {{-- Senior Citizen / PWD discount. Big touch buttons (radio inputs), None is the default. --}}
-            <fieldset>
+            <fieldset class="jr-pay-discount">
                 <legend class="jr-login-label">Discount</legend>
                 <div class="jr-discount-options">
                     @foreach (['NONE' => 'None', 'SENIOR' => 'Senior Citizen', 'PWD' => 'PWD'] as $value => $text)
@@ -49,7 +51,9 @@
                 <div class="jr-discount-fields" id="discountFields" @if ($discountType === 'NONE') hidden @endif>
                     <div>
                         <label for="discountIdNumber" class="jr-login-label">ID number *</label>
-                        <input id="discountIdNumber" name="discount_id_number" type="text" maxlength="30" autocomplete="off"
+                        {{-- At least 4 characters: letters, numbers and dashes only (PayRequest checks it again). --}}
+                        <input id="discountIdNumber" name="discount_id_number" type="text" minlength="4" maxlength="30" autocomplete="off"
+                               pattern="[A-Za-z0-9\-]{4,30}" title="At least 4 characters: letters, numbers and dashes"
                                class="form-control jr-discount-input @error('discount_id_number') is-invalid @enderror"
                                value="{{ old('discount_id_number') }}" placeholder="Senior / PWD ID no.">
                         @error('discount_id_number')
@@ -68,14 +72,14 @@
                 </div>
             </fieldset>
 
-            <div>
+            <div class="jr-pay-method">
                 <label for="payMethod" class="jr-login-label">Payment method</label>
                 <select id="payMethod" name="payment_method" class="form-select">
                     <option value="CASH" selected>Cash</option>
                 </select>
             </div>
 
-            <div>
+            <div class="jr-pay-cash">
                 <label for="cashReceived" class="jr-login-label">Cash received *</label>
                 <div class="jr-cash-field">
                     <span class="jr-cash-peso" aria-hidden="true">₱</span>
@@ -101,7 +105,7 @@
                 <span class="jr-change-amount" id="changeAmount">₱0.00</span>
             </div>
 
-            <div class="d-flex gap-3">
+            <div class="d-flex gap-3 jr-pay-buttons">
                 <button type="button" class="btn btn-outline-primary jr-pay-cancel" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary jr-pay-confirm" id="payConfirm" disabled>Confirm payment</button>
             </div>
@@ -138,6 +142,15 @@
             total = parseFloat(senior ? totalEl.dataset.totalSenior : totalEl.dataset.total);
             totalEl.textContent = peso(total, 2);
             seniorNote.hidden = !senior;
+
+            // The Order Details panel behind the box shows the same total, with a small note for Senior / PWD.
+            const orderTotal = document.getElementById('orderTotal');
+            const orderNote = document.getElementById('orderSeniorNote');
+            if (orderTotal) orderTotal.textContent = peso(total, 2);
+            if (orderNote) orderNote.hidden = !senior;
+            // ...and its discount lines switch to the Senior/PWD version, so Subtotal − the discounts shown = Total.
+            const orderPanel = document.getElementById('orderPanel');
+            if (orderPanel) orderPanel.classList.toggle('is-senior', senior);
             discountFields.hidden = !senior;
             discountInputs.forEach(function (box) { box.required = senior; });
 
@@ -187,6 +200,17 @@
 
         modalEl.addEventListener('shown.bs.modal', function () { input.focus(); });
         applyDiscount(); // shows the right total, then runs updateChange()
+
+        // Called by public/js/pos-cart.js after a cart change (no reload): new totals from the server,
+        // then the same steps as above (the Order Details panel total too).
+        window.jrPayment = {
+            refresh: function (totals) {
+                totalEl.dataset.total = totals.total;
+                totalEl.dataset.totalSenior = totals.senior_total;
+                document.getElementById('paySeniorAmount').textContent = peso(parseFloat(totals.senior_discount), 2);
+                applyDiscount();
+            },
+        };
 
         // Came back with an error (not enough cash, stock changed): open the box again with the cash typed before.
         if (modalEl.dataset.reopen === '1') {

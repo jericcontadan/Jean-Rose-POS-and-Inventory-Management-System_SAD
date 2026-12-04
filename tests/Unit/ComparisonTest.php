@@ -52,4 +52,12 @@ class ComparisonTest extends TestCase
         // Now 0 after something: down 100%.
         $this->assertSame(['▼ 100% vs previous period', 'is-bad'], Comparison::make(0, 90, 'up'));
     }
+
+    // Item 28: a very big jump says "over 999%" instead of a long number.
+    public function test_more_than_999_percent_is_capped(): void
+    {
+        $this->assertSame(['▲ over 999% vs yesterday', 'is-good'], Comparison::make(5000, 10, 'up', 'vs yesterday'));
+        $this->assertSame(['▲ over 999% vs previous period', 'is-bad'], Comparison::make(1222, 12, 'down'));
+        $this->assertSame(['▲ 999% vs previous period', 'is-good'], Comparison::make(1099, 100, 'up')); // exactly 999% is still shown
+    }
 }

@@ -94,17 +94,37 @@ class ProductController extends Controller
         return redirect()->route('inventory.index')->with('success', $message);
     }
 
+    // GET /products/{product}/batches/create : the Add batch page, opened from the "Add batch" button on an Inventory row
+    // (or the "Add a new batch instead" link of an expired batch). The reorder level starts as the product's latest batch's.
+    public function createBatch(Product $product): View
+    {
+        $latest = $product->batches()->with('inventory')->orderByDesc('batch_id')->first();
+
+        return view('products.batch-create', [
+            'product' => $product,
+            'batches' => $product->batches()->with('inventory')->orderBy('expiry_date')->get(),
+            'reorderDefault' => $latest?->inventory?->reorder_level,
+        ]);
+    }
+
     // POST /products/{product}/batches : "Add batch" (a new delivery with its own expiry date).
+    // From the Add batch page (back=inventory) we go back to Inventory; from Edit product, back to Edit product.
     public function storeBatch(BatchRequest $request, Product $product): RedirectResponse
     {
+        $page = $request->validated('back') === 'inventory'
+            ? route('products.batches.create', $product)
+            : route('products.edit', $product);
+
         try {
             $batch = $this->inventory->addBatch($request->user(), $product, $request->validated());
         } catch (Throwable $e) {
             report($e);
-            return redirect()->route('products.edit', $product)->withInput()->with('error', self::SAVE_FAILED);
+            return redirect($page)->withInput()->with('error', self::SAVE_FAILED);
         }
 
-        return redirect()->route('products.edit', $product)
+        $done = $request->validated('back') === 'inventory' ? route('inventory.index') : route('products.edit', $product);
+
+        return redirect($done)
             ->with('success', "Batch {$batch->batch_number} ({$batch->quantity_in_batch} pcs) was added to {$product->product_name}.");
     }
 

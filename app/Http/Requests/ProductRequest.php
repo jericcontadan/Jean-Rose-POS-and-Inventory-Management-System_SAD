@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Product;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 // Checks the Add product form (POST /products) and the Edit product form (PUT /products/{product}). OWNER only.
 // Add product also sends the first batch (batch number, expiry date, quantity received, reorder level);
@@ -25,7 +28,13 @@ class ProductRequest extends FormRequest
             // Unique in the product table. On Edit, the product's own number is allowed.
             'product_number' => ['required', 'string', 'max:60',
                 Rule::unique('product', 'product_number')->ignore($product?->product_id, 'product_id')],
-            'product_name' => ['required', 'string', 'max:150'],
+            // Unique too: "Rose Serum", "rose serum" and "Rose   Serum " are the same name (see nameIsTaken()).
+            'product_name' => ['required', 'string', 'max:150',
+                function (string $attribute, mixed $value, Closure $fail) use ($product) {
+                    if (self::nameIsTaken((string) $value, $product?->product_id)) {
+                        $fail('A product with this name already exists.');
+                    }
+                }],
             'category_id' => ['required', 'integer', 'exists:category,category_id'],
             'supplier_id' => ['required', 'integer', 'exists:supplier,supplier_id'],
             'cost_price' => ['required', 'numeric', 'min:0', 'decimal:0,2', 'max:9999999999.99'],
@@ -42,12 +51,50 @@ class ProductRequest extends FormRequest
         return $rules;
     }
 
-    // Remove spaces around the typed text before checking it.
+    /**
+     * The selling price may not be lower than the cost price (Add product and Edit product).
+     * Runs after the normal rules, only when both prices are valid numbers. Compared in centavos (whole numbers).
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            if ($validator->errors()->hasAny(['cost_price', 'unit_price'])) {
+                return; // a price is missing or not a number: that message is shown instead
+            }
+
+            $cost = (float) $this->input('cost_price');
+            if (round((float) $this->input('unit_price') * 100) < round($cost * 100)) {
+                $validator->errors()->add('unit_price', self::belowCostMessage($cost));
+            }
+        }];
+    }
+
+    // "Selling price is lower than the cost price (₱80.00)." (also used by PriceRequest)
+    public static function belowCostMessage(float $cost): string
+    {
+        return 'Selling price is lower than the cost price (₱'.number_format($cost, 2).').';
+    }
+
+    /**
+     * true when another product already has this name. Upper and lower case are ignored, and so are spaces
+     * around the name and extra spaces inside it. $ignoreId: the product being edited (its own name is allowed).
+     * The SQL text is fixed; the name is sent as a binding (?), never joined into the SQL.
+     */
+    public static function nameIsTaken(string $name, ?int $ignoreId = null): bool
+    {
+        $name = mb_strtolower(preg_replace('/\s+/u', ' ', trim($name)));
+
+        return Product::whereRaw("LOWER(REGEXP_REPLACE(TRIM(product_name), '[[:space:]]+', ' ')) = ?", [$name])
+            ->when($ignoreId, fn ($query) => $query->where('product_id', '!=', $ignoreId))
+            ->exists();
+    }
+
+    // Remove spaces around the typed text before checking it. Inside the product name, many spaces become one.
     protected function prepareForValidation(): void
     {
         $this->merge([
             'product_number' => trim((string) $this->input('product_number')),
-            'product_name' => trim((string) $this->input('product_name')),
+            'product_name' => preg_replace('/\s+/u', ' ', trim((string) $this->input('product_name'))),
             'batch_number' => trim((string) $this->input('batch_number')),
         ]);
     }

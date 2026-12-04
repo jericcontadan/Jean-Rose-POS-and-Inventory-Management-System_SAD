@@ -1,6 +1,6 @@
 {{--
     Sales Summary PDF (portrait). Data: ReportService::salesSummary().
-    Totals, top 5 products, discounts by type and refunds of the period (by sale day) come first, so the short
+    Totals, top 5 products, discounts by type and refunds of the period (by the day of the void) come first, so the short
     tables fit on page 1; then the sales per day (compact rows: a full month fits on one page).
     Only PAID sales and SOLD items are counted.
 --}}
@@ -109,7 +109,7 @@
             </tr>
         </tbody>
     </table>
-    <p class="note">Refunds of the sales made in this period. The Void Report lists voids by the day they were made.</p>
+    <p class="note">All money given back in this period, by the day of the void (any sale day): the same "Refunded" as the Dashboard, Sales Records and the Void Report.</p>
 
     <h2>Sales per day</h2>
     {{-- Compact rows. Up to a full month (31 days) the table is kept on one page; a longer custom range may continue. --}}

@@ -80,8 +80,9 @@
             @endforeach
             <tr><td>Total discounts</td><td class="num">{{ $minus($totals['discount']) }}</td></tr>
             <tr class="total"><td>TOTAL SALES (PAID ONLY)</td><td class="num">{{ $peso($totals['net']) }}</td></tr>
-            {{-- Information only: voided items are already left out of the total above, nothing is subtracted again. --}}
-            <tr class="info"><td>Refunded (already not counted)</td><td class="num">{{ $peso($totals['refunded_items']) }}</td></tr>
+            {{-- Information only: voided items and voided sales are already left out of the total above, nothing is
+                 subtracted again. All money given back in the period (by the day of the void), like every other page. --}}
+            <tr class="info"><td>Refunded (already not counted)<br>items {{ $peso($refund['items']) }} · cancelled {{ $peso($refund['cancelled']) }}</td><td class="num">{{ $peso($refund['total']) }}</td></tr>
         </tbody>
     </table>
 @endsection

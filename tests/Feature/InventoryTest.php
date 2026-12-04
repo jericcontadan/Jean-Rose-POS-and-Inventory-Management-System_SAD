@@ -205,4 +205,65 @@ class InventoryTest extends TestCase
         $this->assertSame($before, $after);
         $this->assertSame('OKAY', $product->batches()->first()->inventory->stock_status); // not recalculated or saved
     }
+
+    // ---------- fixes from full testing ----------
+
+    // Item 20: Remove stock with reason "Other" needs a note of at least 5 characters, saved in the audit log.
+    public function test_remove_stock_other_needs_a_note_that_goes_in_the_audit_log(): void
+    {
+        $serum = $this->makeProduct('Test Serum Note', 120, [[300, 10, 2]]);
+        $row = $serum->batches()->first()->inventory;
+
+        foreach (['', '   ', 'abc'] as $note) {
+            $this->from(route('inventory.remove.edit', $row))
+                ->put(route('inventory.remove.update', $row), ['quantity' => '1', 'reason' => 'Other', 'note' => $note])
+                ->assertSessionHasErrors('note');
+        }
+        $this->assertSame(10, $row->fresh()->quantity_on_hand);
+
+        $this->put(route('inventory.remove.update', $row), ['quantity' => '2', 'reason' => 'Other', 'note' => 'Spilled on the shelf'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('inventory.index'));
+        $this->assertSame(8, $row->fresh()->quantity_on_hand);
+        $this->assertSame('Removed 2 from B0 (10 to 8), reason: Other (Spilled on the shelf)',
+            AuditLog::where('action_type', 'INVENTORY_UPDATE')->latest('audit_log_id')->value('details'));
+
+        // Expired and Damaged do not need a note (and a note sent with them is not saved).
+        $this->put(route('inventory.remove.update', $row), ['quantity' => '1', 'reason' => 'Damaged', 'note' => 'ignored text'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Removed 1 from B0 (8 to 7), reason: Damaged',
+            AuditLog::where('action_type', 'INVENTORY_UPDATE')->latest('audit_log_id')->value('details'));
+
+        $this->get(route('inventory.remove.edit', $row))->assertOk()
+            ->assertSee('id="note"', false)->assertSee('Note (required for Other)');
+    }
+
+    // Item 22: product names are sorted A to Z with upper and lower case ignored.
+    public function test_rows_are_sorted_by_name_ignoring_upper_and_lower_case(): void
+    {
+        $tag = 'Zq'.strtolower(\Illuminate\Support\Str::random(5));
+        foreach (["{$tag} CETAPHIL", "{$tag} Centrum", "{$tag} CEROVE", "{$tag} aloe"] as $name) {
+            $this->makeProduct($name, 100, [[300, 10, 2]]);
+        }
+
+        $names = app(InventoryService::class)->batchRows()
+            ->filter(fn (array $row) => str_starts_with($row['product_name'], $tag))
+            ->pluck('product_name')->values()->all();
+
+        $this->assertSame(["{$tag} aloe", "{$tag} Centrum", "{$tag} CEROVE", "{$tag} CETAPHIL"], $names);
+    }
+
+    // Item 21: Add product's first batch also needs the B-YYYY-MM format.
+    public function test_add_product_needs_the_batch_number_format(): void
+    {
+        $product = $this->makeProduct('Test Format Source', 100, [[300, 10, 2]]); // only for a category and supplier
+
+        $this->post(route('products.store'), [
+            'product_number' => 'TST-FMT-'.\Illuminate\Support\Str::random(4), 'product_name' => 'Test Format Product',
+            'category_id' => $product->category_id, 'supplier_id' => $product->supplier_id,
+            'cost_price' => '10', 'unit_price' => '20', 'batch_number' => 'LOT-1',
+            'expiry_date' => Carbon::today()->addDays(100)->toDateString(), 'quantity' => '5', 'reorder_level' => '1',
+        ])->assertSessionHasErrors(['batch_number' => 'Use the batch number format B-YYYY-MM, like B-2027-03.']);
+
+        $this->assertFalse(Product::where('product_name', 'Test Format Product')->exists());
+    }
 }

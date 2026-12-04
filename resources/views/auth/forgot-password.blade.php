@@ -1,4 +1,4 @@
-{{-- Forgot password, step 1 (mockup: docs/design/02-forgot-reset-password.png, left card). Email only (SMS is planned, not built). --}}
+{{-- Forgot password, step 1 (mockup: docs/design/02-forgot-reset-password.png, left card). Email only (SMS is planned, not built, and not shown). --}}
 @extends('layouts.guest')
 
 @section('title', 'Forgot password')
@@ -36,7 +36,7 @@
             @enderror
         </div>
 
-        {{-- How to send the reset (mockup). Only Gmail works; SMS is shown but disabled until it is built. --}}
+        {{-- How to send the reset. Only Email (Gmail) exists; the SMS option is hidden until it is built. --}}
         <fieldset class="jr-reset-by">
             <legend class="jr-login-label">Send the reset by</legend>
             <div class="jr-reset-options">
@@ -47,15 +47,7 @@
                         <span class="jr-reset-option-sub">a one-time link</span>
                     </span>
                 </label>
-                <label for="by-sms" class="jr-reset-option is-disabled" aria-describedby="sms-note">
-                    <input id="by-sms" type="radio" name="by" value="sms" disabled>
-                    <span class="jr-reset-option-text">
-                        <span class="jr-reset-option-title">SMS</span>
-                        <span class="jr-reset-option-sub">a 6-digit code to the phone</span>
-                    </span>
-                </label>
             </div>
-            <p id="sms-note" class="jr-reset-note text-start mt-2">SMS reset coming soon.</p>
             @error('by')
                 <div class="invalid-feedback d-block">{{ $message }}</div>
             @enderror

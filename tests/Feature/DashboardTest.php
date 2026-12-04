@@ -189,14 +189,25 @@ class DashboardTest extends TestCase
         $this->assertEqualsWithDelta($before['refund_total'] + 460, $after['refund_total'], 0.001);
         $this->get('/dashboard')->assertSee('Voided today (any sale day)');
 
-        // Today's sales did not change: these sales belong to yesterday.
-        $this->assertEquals($before['today'], $after['today']);
+        // Today's SALES did not change: these sales belong to yesterday.
+        foreach (['paid_count', 'cancelled_count', 'total_sales', 'total_discount'] as $key) {
+            $this->assertEquals($before['today'][$key], $after['today'][$key], $key);
+        }
         $this->assertEquals($this->get('/sales')->viewData('summary'), $after['today']);
+
+        // Item 5: but the money was given back TODAY, so today's "Refunded" goes up by 460 (160 items + 300 cancelled),
+        // and the Dashboard and Sales Records (Today) show the same number with the same breakdown.
+        $this->assertEqualsWithDelta($before['today']['refunded'] + 460, $after['today']['refunded'], 0.001);
+        $this->assertEquals($after['refund'], $after['today']['refund']);
+        $this->assertEqualsWithDelta($after['refund_total'], $this->get('/sales')->viewData('summary')['refunded'], 0.001);
+        $this->get('/dashboard')->assertSee('items ₱'.number_format($after['refund']['items'], 2).' · cancelled ₱'.number_format($after['refund']['cancelled'], 2));
 
         // Sales Records still groups by the sale day: yesterday now has one more cancelled sale and 160 + 300 less in sales.
         $yesterdayAfter = $this->get(route('sales.index', ['date' => $y->sale_datetime->format('Y-m-d')]))->viewData('summary');
         $this->assertSame($yesterdayBefore['cancelled_count'] + 1, $yesterdayAfter['cancelled_count']);
         $this->assertEqualsWithDelta($yesterdayBefore['total_sales'] - 460, $yesterdayAfter['total_sales'], 0.001);
+        // Yesterday's "Refunded" does not change: nothing was given back yesterday.
+        $this->assertEqualsWithDelta($yesterdayBefore['refunded'], $yesterdayAfter['refunded'], 0.001);
     }
 
     // ---------- top cards: comparison line and links ----------
@@ -264,8 +275,8 @@ class DashboardTest extends TestCase
     public function test_top_cards_open_sales_records_with_the_matching_period_and_filter(): void
     {
         $makeup = $this->makeProduct('Test Makeup', 150, [[300, 50, 2]]);
-        $senior = $this->sell([[$makeup, 1]], '200', ['discount_type' => 'SENIOR', 'discount_id_number' => '111', 'discount_customer_name' => 'Ana']);
-        $pwd = $this->sell([[$makeup, 1]], '200', ['discount_type' => 'PWD', 'discount_id_number' => '222', 'discount_customer_name' => 'Ben']);
+        $senior = $this->sell([[$makeup, 1]], '200', ['discount_type' => 'SENIOR', 'discount_id_number' => '1111', 'discount_customer_name' => 'Ana']);
+        $pwd = $this->sell([[$makeup, 1]], '200', ['discount_type' => 'PWD', 'discount_id_number' => '2222', 'discount_customer_name' => 'Ben']);
         $plain = $this->sell([[$makeup, 1]], '200');
 
         $links = [

@@ -80,6 +80,9 @@ class ReportService
         return [
             'days' => $days,
             'totals' => $this->totals($sales),
+            // All money given back in the period with these filters, by the day of the void (SaleService::refundsBetween):
+            // the same number as the Sales Records "Refunded" card and the Dashboard.
+            'refund' => $this->sales->refundsBetween($period->range(), $filters),
             'discounts' => $this->discountsByType($sales->where('sale_status', 'PAID')),
             'filterText' => $this->salesFilterText($filters),
         ];
@@ -108,19 +111,20 @@ class ReportService
             ]);
         }
 
-        $totals = $this->totals($sales);
+        // Refunds given in the period, by the day of the void (the same "Refunded" as every other page).
+        $refund = $this->sales->refundsBetween($period->range());
 
         return [
-            'totals' => $totals,
+            'totals' => $this->totals($sales),
             'topProducts' => $topProducts,
             'perDay' => $perDay,
             'discounts' => $this->discountsByType($paid),
             'refunds' => [
-                'item_count' => $sales->sum(fn (Sale $sale) => $sale->items->where('item_status', 'VOIDED')->count()),
-                'item_amount' => $totals['refunded_items'],
-                'sale_count' => $totals['cancelled_count'],
-                'sale_amount' => $totals['refunded_sales'],
-                'total' => round($totals['refunded_items'] + $totals['refunded_sales'], 2),
+                'item_count' => $refund['item_count'],
+                'item_amount' => $refund['items'],
+                'sale_count' => $refund['sale_count'],
+                'sale_amount' => $refund['cancelled'],
+                'total' => $refund['total'],
             ],
         ];
     }
@@ -145,7 +149,7 @@ class ReportService
                 'quantity' => (int) $items->sum('quantity'),
                 'amount' => round($items->sum(fn (SaleItem $item) => (float) $item->line_amount), 2),
             ])
-            ->sortBy([['quantity', 'desc'], ['amount', 'desc'], ['name', 'asc']])
+            ->sortBy([['quantity', 'desc'], ['amount', 'desc'], fn ($a, $b) => strnatcasecmp($a['name'], $b['name'])])
             ->take($limit)
             ->values();
     }
@@ -326,10 +330,7 @@ class ReportService
             'gross' => round($paid->sum(fn (Sale $s) => (float) $s->subtotal), 2),
             'discount' => round($paid->sum(fn (Sale $s) => (float) $s->subtotal - (float) $s->total_amount), 2),
             'net' => round($paid->sum(fn (Sale $s) => (float) $s->total_amount), 2),
-            // Money given back for voided items (the "Refunded" card on Sales Records).
-            'refunded_items' => round($sales->sum(fn (Sale $s) => $this->sales->itemRefund($s) ?? 0.0), 2),
-            // Money given back for whole voided sales (their total at the time of the void).
-            'refunded_sales' => round($cancelled->sum(fn (Sale $s) => (float) $s->total_amount), 2),
+            // Refunds are NOT worked out here: they count by the day of the void (SaleService::refundsBetween).
         ];
     }
 

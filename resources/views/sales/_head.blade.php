@@ -13,7 +13,7 @@
                class="btn btn-outline-primary btn-pill" id="salesPdf">Download PDF</a>
         @endcan
 
-        {{-- Opens the "Close Sales" box: the day's totals to read out when closing the shop (nothing is saved).
+        {{-- Opens the "End-of-day summary" box: the day's totals to read out when closing the shop (nothing is saved).
              Only for ONE day: a week or a month is not "end of day". --}}
         @if ($period->isSingleDay())
             <button type="button" class="btn btn-outline-primary btn-pill" data-bs-toggle="modal" data-bs-target="#closeSalesModal">End-of-day summary</button>

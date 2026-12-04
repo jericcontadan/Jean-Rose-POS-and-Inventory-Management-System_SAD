@@ -84,6 +84,8 @@ Route::middleware(['auth', 'can:owner'])->group(function () {
     Route::post('/products', [ProductController::class, 'store'])->name('products.store')->block(10, 10);
     Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update')->block(10, 10);
+    // Add batch page (the "Add batch" button on an Inventory row): a new batch of the SAME product.
+    Route::get('/products/{product}/batches/create', [ProductController::class, 'createBatch'])->name('products.batches.create');
     Route::post('/products/{product}/batches', [ProductController::class, 'storeBatch'])->name('products.batches.store')->block(10, 10);
     Route::delete('/inventory/{inventory}', [InventoryController::class, 'destroy'])->name('inventory.destroy')->block(10, 10);
 

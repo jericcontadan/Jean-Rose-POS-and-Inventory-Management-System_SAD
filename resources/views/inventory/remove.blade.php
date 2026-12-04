@@ -60,6 +60,18 @@
                 @enderror
             </div>
 
+            {{-- Note: required for "Other" (at least 5 characters), saved in the audit log.
+                 Without JavaScript it is always shown; with JavaScript it appears only when "Other" is chosen. --}}
+            <div class="jr-edit-field" id="noteField">
+                <label for="note" class="jr-edit-label">Note (required for Other)</label>
+                <input id="note" name="note" type="text" maxlength="150" autocomplete="off"
+                       placeholder="Example: spilled while cleaning the shelf"
+                       class="form-control @error('note') is-invalid @enderror" value="{{ old('note') }}">
+                @error('note')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
             {{-- Live preview: current stock - quantity to remove (script below). The server checks it again on Save. --}}
             <div class="jr-new-stock" aria-live="polite">
                 <span class="jr-new-stock-label">NEW STOCK</span>
@@ -92,6 +104,17 @@
 
         input.addEventListener('input', showNewStock);
         showNewStock(); // also after a refused save (the old value is filled in again)
+
+        // Show the note box only for "Other" (the server requires the note then).
+        const reason = document.getElementById('reason');
+        const noteField = document.getElementById('noteField');
+        function showNote() {
+            const other = reason.value === 'Other';
+            noteField.hidden = !other;
+            document.getElementById('note').required = other;
+        }
+        reason.addEventListener('change', showNote);
+        showNote();
     })();
 </script>
 @endpush
